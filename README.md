@@ -23,7 +23,7 @@ Pick a folder that holds telemetry files, at any depth. It takes three kinds of 
 
 Each folder is one export. The machine is the `host` the files name, or else the folder above the export, so a layout
 like `<archive>/<machine>/<date>/<namespace>.json` is read as it is meant. Markdown has no per-day figures and rounds
-the mean; the page says so wherever a number came from Markdown.
+the mean; the page says so above every export it read from Markdown.
 
 ## Building
 
