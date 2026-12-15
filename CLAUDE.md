@@ -2,8 +2,8 @@
 
 Plan und Tasks im tasks-vault: `ALL/eigene-app-fuer-die-laufzeit-telemetrie-telemetry-desktop`, Recherche
 `ALL/ROADMAP/reports/2026-12-15_telemetrie-app-recherche.md`. Repo `WKDSteve/telemetry.desktop` (öffentlich), die
-gebaute Seite liegt im Pre-Release `latest` hier und soll auch nach `WKDSteve/telemetry.web` (der Weg dorthin, Runner
-oder Schlüssel, ist Stefans Entscheidung; Name und Sichtbarkeit: `ALL/telemetrie-app-repo-name-und-sichtbarkeit-entscheiden`).
+gebaute Seite liegt nur im Pre-Release `latest` hier; `WKDSteve/telemetry.web` hält nur eine README mit dem Verweis darauf
+(Stefan 2026-12-16: „nur latest“, `ALL/telemetrie-app-weg-der-seite-nach-telemetry-web-entscheiden`; Name und Sichtbarkeit: `ALL/telemetrie-app-repo-name-und-sichtbarkeit-entscheiden`).
 Namen mit Punkt wie die `.nvim`-Plugins; wo ein Werkzeug keinen Punkt erlaubt (die `id` des Ordner-Pickers), steht `-`.
 
 ## Aufbau
