@@ -13,6 +13,8 @@ Namen mit Punkt wie die `.nvim`-Plugins; wo ein Werkzeug keinen Punkt erlaubt (d
 - `ui/src/web/`: die Web-Variante (eine HTML-Datei, `file://`, `CSP_STRICT` von `appkit-web`), Ordnerwahl über
   `appkit-web/folder` und `appkit-web/folder-input`.
 - `ui/web/pack.mjs`: packt den Vite-Build in `telemetry.html` und prüft die Hülle (`verifyShell`).
+- `assets/icons/` und `ui/src/palette.css` schreibt nur der Icon-Generator des tasks-vault (`TOOLS/app-icons.md`,
+  Familie `telemetry`, Monogramm `tl`); nie von Hand ändern, sondern dort ändern, bauen und die Dateien übernehmen.
 - Fixtures sind synthetisch (`ui/src/lib/telemetry/fixtures.ts`). Nie echte Messdaten einchecken: sie nennen
   Funktionen privater Plugins.
 

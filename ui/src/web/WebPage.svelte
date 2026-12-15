@@ -10,6 +10,8 @@
   import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtMs, fmtSource, fmtTime } from './format';
   import SortTable from './SortTable.svelte';
   import type { Column } from './table';
+  // The mark of the page, from assets/icons of this repository (rule APP-11); a data: URL in the single file.
+  import logo from '../../../assets/icons/telemetry-web/telemetry-web-small.svg?url';
 
   interface Props {
     choose: () => Promise<Pick>;
@@ -135,7 +137,7 @@
 </script>
 
 <header>
-  <h1>telemetry</h1>
+  <h1 translate="no"><img src={logo} alt="" width="28" height="28" />telemetry</h1>
   <p class="lead">Laufzeit-Telemetrie von runtime-analysis.nvim: Rechner, Exporte und Code-Stände nebeneinander.</p>
   <div class="actions">
     <button type="button" class="primary" onclick={pick} disabled={busy}>{busy ? 'Lese …' : 'Ordner wählen'}</button>
@@ -226,6 +228,9 @@
   h1 {
     margin: 0;
     font-size: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
   h2 {
     font-size: 1.15rem;

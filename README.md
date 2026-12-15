@@ -1,3 +1,5 @@
+![telemetry-desktop](assets/icons/telemetry-desktop/png/telemetry-desktop-128.png)
+
 # telemetry.desktop
 
 A local viewer for the runtime telemetry that [runtime-analysis.nvim](https://github.com/WKDSteve/runtime-analysis.nvim)
