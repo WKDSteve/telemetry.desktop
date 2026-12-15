@@ -36,8 +36,11 @@ jobs:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    # The job's run defaults replace the workflow's: without shell here, Windows runs pwsh, where ${PNPM_VERSION}
+    # is no variable.
     defaults:
       run:
+        shell: bash
         working-directory: ui
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
