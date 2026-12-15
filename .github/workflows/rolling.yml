@@ -1,0 +1,136 @@
+# The rolling build: after every green CI run on main, the page of exactly that commit is built and put on the
+# pre-release `latest` of this repository, whose files are replaced each time (rule of the family: the newest green
+# commit of main, never a tip that is red or still in CI; the channel only moves forward).
+#
+#   telemetry.html   the web variant, one file opened from disk (ui/web/pack.mjs)
+#   SHA256SUMS       its checksum (appkit release-kit)
+#   version.json     the commit it was built from (appkit release-kit)
+#
+# Deciding (prepare) and publishing (publish) are the actions of appkit's release-kit, pinned by the commit of the tag
+# the page pins (appkit-ui, appkit-web: v0.109.0). There are no install scripts: the page installs nothing. All jobs
+# run on GitHub-hosted runners with the token of the workflow; no secret, and nothing of this reaches the maintainer's
+# machine. The page is the one ci.yml tested: built from the same commit, with the same lockfile.
+#
+# Actions are pinned by commit; a job gets only the rights it needs.
+
+name: rolling
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: A green commit of main to build again (full id); empty - the newest green commit
+        required: false
+
+# One group and nothing cancelled: prepare decides at the start of each run which commit is the newest green one of
+# main and whether it is newer than the build that is up, so an older run neither replaces nor cancels a newer build.
+concurrency:
+  group: rolling
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+  PNPM_VERSION: "10.29.2"
+  DISABLE_TELEMETRY: "1"
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -e -o pipefail {0}
+
+jobs:
+  prepare:
+    # Every completed CI run of a push, red ones too: after a red descendant, prepare builds the older green commit it
+    # waited for (it builds nothing when there is nothing new; appkit release-kit/README.md).
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # makes the pre-release latest once
+      actions: read # the CI runs of main: which are green, which still run
+    outputs:
+      current: ${{ steps.prepare.outputs.current }}
+      sha: ${{ steps.prepare.outputs.sha }}
+      short: ${{ steps.prepare.outputs.short }}
+    steps:
+      - id: prepare
+        uses: WKDSteve/appkit/release-kit/prepare@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
+        with:
+          sha: ${{ github.event.inputs.sha }}
+          channels: latest
+          token: ${{ github.token }}
+
+  build:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.current == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash --noprofile --norc -e -o pipefail {0}
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - run: pnpm install --frozen-lockfile
+      - name: The single file
+        run: pnpm web:build
+        env:
+          # The build the page names at the top: the commit and the day.
+          WEB_BUILD: ${{ needs.prepare.outputs.short }}
+      - name: Only the page
+        run: |
+          mkdir -p ../dist-rolling
+          cp dist-web/telemetry.html ../dist-rolling/telemetry.html
+          ls -la ../dist-rolling
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rolling-page-${{ needs.prepare.outputs.short }}
+          path: dist-rolling/telemetry.html
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [prepare, build]
+    if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write # the attestation of the files (appkit release-kit, see its README)
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rolling-page-${{ needs.prepare.outputs.short }}
+          path: dist
+      - name: Which files are there
+        run: |
+          ls -la dist
+          test -f dist/telemetry.html
+      - uses: WKDSteve/appkit/release-kit/publish@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
+        with:
+          token: ${{ github.token }}
+          tag: latest
+          sha: ${{ needs.prepare.outputs.sha }}
+          files: dist
+          expect: 1
+          app: telemetry.desktop
+          notes-file: .github/rolling-notes.md

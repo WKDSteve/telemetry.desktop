@@ -10,12 +10,30 @@ A sibling of [testing-desktop](https://github.com/WKDSteve/testing-desktop) and
 ([appkit](https://github.com/WKDSteve/appkit)).
 
 **Status: pre-alpha. No release yet.** Today there is the web variant: one HTML file you open from disk. It reads a
-folder you pick and sends nothing anywhere. Its builds will be published to
-[telemetry.web](https://github.com/WKDSteve/telemetry.web). A native app follows later.
+folder you pick and sends nothing anywhere. A native app follows later.
+
+## Get the page
+
+The newest green state of `main` is the pre-release
+[`latest`](https://github.com/WKDSteve/telemetry.desktop/releases/tag/latest), rebuilt after every green CI run:
+download `telemetry.html` and `SHA256SUMS`, check the file against the sums (the page of the release has the
+PowerShell line) and open it in Chrome, Edge or Firefox from disk. No install, no server, no login. In Chrome and Edge
+the page asks for the folder with the system's folder dialog, which opens where you were last time; in Firefox it
+takes the folder through a file input. The page keeps nothing: pick the folder again after a reload.
+
+## Where the data is
+
+- **The plugin's store**: in Neovim, `:echo stdpath('state')` names the folder; the telemetry is below it in
+  `runtime-analysis.nvim/telemetry/`, one file per namespace. Pick that folder to see this machine as it is now.
+- **Exports**: `:RATelemetry export-all <folder>` writes a JSON file and a Markdown report per namespace into
+  `<folder>`. Keep one folder per machine and export (`<archive>/<machine>/<date>/`) and pick the archive to see
+  them side by side.
+- The files name the functions of every plugin you measure, also private ones: keep exports where you keep other
+  private files. The page reads them only in your browser.
 
 ## What it reads
 
-Pick a folder that holds telemetry files, at any depth. It takes three kinds of file and ignores everything else:
+Pick a folder that holds telemetry files, at any depth. It takes four kinds of file and ignores everything else:
 
 | File | Where it comes from |
 |---|---|

@@ -1,0 +1,12 @@
+# The paths every job of ci.yml reads (git pathspecs), named once: the job `plan` (appkit ci-kit/plan, format in
+# ci-kit/ci_plan.py) marks a job `reuse` when an earlier run of an ancestor had it green and none of its paths changed
+# since. ci-kit/check (job hygiene) holds ci.yml to this file.
+visibility: public
+
+# What changes every job: the workflows, the manifests and locks of the page, the browser target.
+@common = .github,.mwgrc,ui/package.json,ui/pnpm-lock.yaml,ui/pnpm-workspace.yaml
+
+# The page reads ui/ and the icons it embeds (assets/icons).
+web = @common,ui,assets
+# No paths: hygiene runs for every new tree (it is the cheap one).
+hygiene =

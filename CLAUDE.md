@@ -2,7 +2,8 @@
 
 Plan und Tasks im tasks-vault: `ALL/eigene-app-fuer-die-laufzeit-telemetrie-telemetry-desktop`, Recherche
 `ALL/ROADMAP/reports/2026-12-15_telemetrie-app-recherche.md`. Repo `WKDSteve/telemetry.desktop` (öffentlich), die
-gebaute Seite kommt nach `WKDSteve/telemetry.web` (Entscheidung `ALL/telemetrie-app-repo-name-und-sichtbarkeit-entscheiden`).
+gebaute Seite liegt im Pre-Release `latest` hier und soll auch nach `WKDSteve/telemetry.web` (der Weg dorthin, Runner
+oder Schlüssel, ist Stefans Entscheidung; Name und Sichtbarkeit: `ALL/telemetrie-app-repo-name-und-sichtbarkeit-entscheiden`).
 Namen mit Punkt wie die `.nvim`-Plugins; wo ein Werkzeug keinen Punkt erlaubt (die `id` des Ordner-Pickers), steht `-`.
 
 ## Aufbau
@@ -24,6 +25,12 @@ Namen mit Punkt wie die `.nvim`-Plugins; wo ein Werkzeug keinen Punkt erlaubt (d
 cd ui && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm web:build && pnpm web:e2e
 ```
 
+- Je Commit `testing ci commit <sha> --quick --profile=quick` (Profile in `.testing.lua`), nie im Arbeitsbaum.
+- Landen über die gehostete CI (öffentlich, `CI-05`): `testing ci land` statt `git push`; `main` rückt erst nach
+  grünem Lauf auf `ci/<repo>-<sha>` vor. Die Form von `ci.yml` hält appkit `ci-kit/check` (Pfade der Jobs nur in
+  `.github/ci-plan.txt`).
+- Nach grüner CI auf `main` legt `rolling.yml` `telemetry.html`, `SHA256SUMS` und `version.json` ins Pre-Release
+  `latest` dieses Repos (appkit `release-kit`, gehostet, nur mit dem Token des Workflows).
 - Stimmt eine Kennzahl nicht mit dem Markdown des Plugins überein, ist `report.lua` die Wahrheit (Median als Bucket
   des Median-Aufrufs, Ausreißer = letzter Bucket, `≥ 1 s`).
 - Schwere Läufe über `node "$REPOS_DIR/tasks-vault/TOOLS/scripts/low-prio/low.mjs" …` (`CI-14`).

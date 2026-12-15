@@ -1,23 +1,32 @@
 # CI of telemetry.desktop: the page of the web variant on Linux and Windows. Type check, unit tests, the single-file
 # build (its shell may load nothing: web/pack.mjs refuses it) and the browser tests on file:// in the runner's Chrome
-# (no request, no violation of the policy). Pushes to main and a run by hand start it.
+# (no request, no violation of the policy).
 #
-# The shared jobs of the family (appkit ci-kit: plan, lock-age) and the rolling build of telemetry.web follow with the
-# task `ALL/telemetrie-app-repos-anlegen-ci-und-rolling-build-der` in the maintainer's task vault.
+# The shape of the family (appkit ci-kit): `plan` first, then every job with `needs: plan`; the paths of each job are
+# named once in .github/ci-plan.txt. Runs on main, on the check branches of `testing ci land` (ci/**: main moves only
+# once that run is green, .testing.lua) and by hand. All runners are GitHub-hosted (a public repository), so no code
+# reaches the maintainer's machine; there is no pull_request trigger.
 
 name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
   workflow_dispatch:
+    inputs:
+      full:
+        description: "run every job, take nothing over from earlier runs"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # On a branch a newer push ends the run it overtakes (its green jobs count for the newer run, job plan); on main a run
+  # that started is finished, so the rolling build has a green commit to build.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   NODE_VERSION: "26"
@@ -29,7 +38,43 @@ defaults:
     shell: bash
 
 jobs:
+  # Which jobs this run needs (appkit ci-kit/plan): a job whose paths did not change since a run of an ancestor that had
+  # it green is "reuse" and left out. In doubt (API or git error, `full`) a job runs.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # the job results of earlier runs
+      contents: read # the commits they ran on
+    outputs:
+      results: ${{ steps.plan.outputs.results }}
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - id: plan
+        uses: WKDSteve/appkit/ci-kit/plan@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
+        with:
+          full: ${{ inputs.full }}
+          token: ${{ github.token }}
+
+  # The shape of this workflow (appkit ci-kit/check, from the pinned kit, the same tag as the page's appkit-ui and
+  # appkit-web): every action on a commit, the kit on one, plan first and read by every job, no always().
+  hygiene:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).hygiene != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: WKDSteve/appkit/ci-kit/check@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
+
   web:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).web != 'reuse' }}
     strategy:
       fail-fast: false
       matrix:
@@ -61,7 +106,9 @@ jobs:
           WEB_BUILD: ${{ github.sha }}
       - name: The page on file:// (no request, no violation of its policy)
         run: pnpm web:e2e
-      # Informative until the scanner is shown to report a known legacy pattern (see the task above).
+      # Informative: on 2026-12-15 the scanner reported nothing for a file full of legacy patterns either, so a clean
+      # result proves nothing yet (task ALL/telemetrie-app-repos-anlegen-ci-und-rolling-build-der in the maintainer's
+      # task vault).
       - name: Modern Web Guidance legacy scan (informative)
         if: ${{ matrix.os == 'ubuntu-24.04' }}
         continue-on-error: true
