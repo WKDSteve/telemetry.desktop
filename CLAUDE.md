@@ -1,9 +1,9 @@
-# telemetry-desktop (Oberfläche zur Telemetrie von runtime-analysis.nvim)
+# telemetry.desktop (Oberfläche zur Telemetrie von runtime-analysis.nvim)
 
 Plan und Tasks im tasks-vault: `ALL/eigene-app-fuer-die-laufzeit-telemetrie-telemetry-desktop`, Recherche
-`ALL/ROADMAP/reports/2026-12-15_telemetrie-app-recherche.md`. Bis Stefan Name und Sichtbarkeit entschieden hat
-(`ALL/telemetrie-app-repo-name-und-sichtbarkeit-entscheiden`) gibt es kein GitHub-Repo und keinen Remote: nichts
-pushen, nichts anlegen.
+`ALL/ROADMAP/reports/2026-12-15_telemetrie-app-recherche.md`. Repo `WKDSteve/telemetry.desktop` (öffentlich), die
+gebaute Seite kommt nach `WKDSteve/telemetry.web` (Entscheidung `ALL/telemetrie-app-repo-name-und-sichtbarkeit-entscheiden`).
+Namen mit Punkt wie die `.nvim`-Plugins; wo ein Werkzeug keinen Punkt erlaubt (die `id` des Ordner-Pickers), steht `-`.
 
 ## Aufbau
 

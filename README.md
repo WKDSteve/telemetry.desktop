@@ -1,4 +1,4 @@
-# telemetry-desktop
+# telemetry.desktop
 
 A local viewer for the runtime telemetry that [runtime-analysis.nvim](https://github.com/WKDSteve/runtime-analysis.nvim)
 collects in Neovim: which plugin functions run how often and how long, on which machine, measured on which code. It
@@ -7,8 +7,9 @@ A sibling of [testing-desktop](https://github.com/WKDSteve/testing-desktop) and
 [tasks-desktop](https://github.com/WKDSteve/tasks-desktop), built on the same parts
 ([appkit](https://github.com/WKDSteve/appkit)).
 
-**Status: pre-alpha, local only. No release yet.** Today there is the web variant: one HTML file you open from disk.
-It reads a folder you pick and sends nothing anywhere. A native app follows later.
+**Status: pre-alpha. No release yet.** Today there is the web variant: one HTML file you open from disk. It reads a
+folder you pick and sends nothing anywhere. Its builds will be published to
+[telemetry.web](https://github.com/WKDSteve/telemetry.web). A native app follows later.
 
 ## What it reads
 

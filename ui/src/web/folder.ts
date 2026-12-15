@@ -7,8 +7,9 @@ import { inputFolderSupport, pickFolderByInput, type InputDocument } from 'appki
 import { readFile, wanted } from '../lib/telemetry/read';
 import type { NamespaceRecord, Skipped } from '../lib/telemetry/types';
 
+// The picker's id allows letters, digits, '_' and '-' only (File System Access API), so no dot here.
 export const PICKER_ID = 'telemetry-web-folder';
-export const HANDLES_DB = 'telemetry-web';
+export const HANDLES_DB = 'telemetry.web';
 
 /** A walk stops after this many files, so a wrong pick (a whole drive) ends instead of reading for minutes. */
 export const MAX_FILES = 20_000;

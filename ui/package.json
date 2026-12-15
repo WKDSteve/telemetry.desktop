@@ -1,5 +1,5 @@
 {
-  "name": "telemetry-desktop-ui",
+  "name": "telemetry.desktop-ui",
   "private": true,
   "version": "0.0.0",
   "type": "module",

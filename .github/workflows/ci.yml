@@ -1,0 +1,65 @@
+# CI of telemetry.desktop: the page of the web variant on Linux and Windows. Type check, unit tests, the single-file
+# build (its shell may load nothing: web/pack.mjs refuses it) and the browser tests on file:// in the runner's Chrome
+# (no request, no violation of the policy). Pushes to main and a run by hand start it.
+#
+# The shared jobs of the family (appkit ci-kit: plan, lock-age) and the rolling build of telemetry.web follow with the
+# task `ALL/telemetrie-app-repos-anlegen-ci-und-rolling-build-der` in the maintainer's task vault.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "26"
+  PNPM_VERSION: "10.29.2"
+  DISABLE_TELEMETRY: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  web:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      # The lockfile is the truth; the age and trust policy are in ui/pnpm-workspace.yaml.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - name: The single file
+        run: pnpm web:build
+        env:
+          WEB_BUILD: ${{ github.sha }}
+      - name: The page on file:// (no request, no violation of its policy)
+        run: pnpm web:e2e
+      # Informative until the scanner is shown to report a known legacy pattern (see the task above).
+      - name: Modern Web Guidance legacy scan (informative)
+        if: ${{ matrix.os == 'ubuntu-24.04' }}
+        continue-on-error: true
+        run: pnpm exec modern-web-guidance legacy-scan src --json

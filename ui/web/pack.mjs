@@ -21,7 +21,7 @@ export const FILE = 'telemetry.html';
 
 /** The single file. */
 export function assemble({ css, js, build }) {
-  return assemblePage({ css, js, partIds: [], parts: {}, csp: CSP, title: 'telemetry', comment: `telemetry-desktop web variant, build ${build}` });
+  return assemblePage({ css, js, partIds: [], parts: {}, csp: CSP, title: 'telemetry', comment: `telemetry.desktop web variant, build ${build}` });
 }
 
 /** What the page without the contents of its scripts and styles may not hold; empty when it is fine. */
