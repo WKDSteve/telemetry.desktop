@@ -1,0 +1,42 @@
+# telemetry-desktop (Oberfläche zur Telemetrie von runtime-analysis.nvim)
+
+Plan und Tasks im tasks-vault: `ALL/eigene-app-fuer-die-laufzeit-telemetrie-telemetry-desktop`, Recherche
+`ALL/ROADMAP/reports/2026-12-15_telemetrie-app-recherche.md`. Bis Stefan Name und Sichtbarkeit entschieden hat
+(`ALL/telemetrie-app-repo-name-und-sichtbarkeit-entscheiden`) gibt es kein GitHub-Repo und keinen Remote: nichts
+pushen, nichts anlegen.
+
+## Aufbau
+
+- `ui/src/lib/telemetry/`: der Leser (`read.ts`, `markdown.ts`), die Kennzahlen wie `report.lua` des Plugins
+  (`metrics.ts`) und die Gruppierung nach Rechner und Export (`archive.ts`). Reines TypeScript ohne DOM, mit
+  Vitest-Specs daneben. Die App rechnet selbst aus den Roh-Exporten; das Plugin liefert nur Daten.
+- `ui/src/web/`: die Web-Variante (eine HTML-Datei, `file://`, `CSP_STRICT` von `appkit-web`), Ordnerwahl über
+  `appkit-web/folder` und `appkit-web/folder-input`.
+- `ui/web/pack.mjs`: packt den Vite-Build in `telemetry.html` und prüft die Hülle (`verifyShell`).
+- Fixtures sind synthetisch (`ui/src/lib/telemetry/fixtures.ts`). Nie echte Messdaten einchecken: sie nennen
+  Funktionen privater Plugins.
+
+## Bauen und prüfen (vor „fertig“)
+
+```
+cd ui && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm web:build && pnpm web:e2e
+```
+
+- Stimmt eine Kennzahl nicht mit dem Markdown des Plugins überein, ist `report.lua` die Wahrheit (Median als Bucket
+  des Median-Aufrufs, Ausreißer = letzter Bucket, `≥ 1 s`).
+- Schwere Läufe über `node "$REPOS_DIR/tasks-vault/TOOLS/scripts/low-prio/low.mjs" …` (`CI-14`).
+
+## Web platform
+
+- Browser Support: Baseline Widely available (`.mwgrc`, `browserslist` in `ui/package.json`). Newer features only
+  behind feature detection with a fallback.
+- Before writing or changing HTML, CSS or client-side JS, use the `modern-web-guidance` skill (`search` → `retrieve` →
+  verify). Not for build config or tests.
+- For open-ended modernisation: `cd ui && DISABLE_TELEMETRY=1 pnpm exec modern-web-guidance legacy-scan src --json`,
+  check each finding against `keepWhen`/`dropWhen`.
+- Rules: the maintainer's ruleset for the web platform (private, so not named or cited here by id).
+- `.claude/settings.json` turns the tool's telemetry off and allows only `npx -y modern-web-guidance@latest *`.
+
+## Nie
+
+- Eine native Variante aus einer Claude-Sitzung installieren oder starten; auf der Workstation nur die Web-Variante.

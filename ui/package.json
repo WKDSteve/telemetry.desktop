@@ -1,0 +1,31 @@
+{
+  "name": "telemetry-desktop-ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "web:build": "vite build --mode web && node web/pack.mjs",
+    "web:e2e": "playwright test -c playwright.web.config.ts"
+  },
+  "browserslist": [
+    "baseline widely available"
+  ],
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@types/node": "^24.0.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "modern-web-guidance": "1.0.0",
+    "playwright-core": "1.64.0",
+    "svelte": "^5.57.1",
+    "svelte-check": "^4.7.6",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.2",
+    "vitest": "^5.0.3"
+  },
+  "dependencies": {
+    "appkit-ui": "github:WKDSteve/appkit#v0.109.0&path:ui-kit",
+    "appkit-web": "github:WKDSteve/appkit#v0.109.0&path:web-kit"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-web/
+ui/test-results-web/
+ui/playwright-report/
+.claude/*
+!.claude/settings.json
+.DS_Store
+Thumbs.db

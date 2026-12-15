@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { commitsByNamespace, dateFromName, groupRecords, hostFromPath, UNKNOWN_HOST } from './archive';
+import { exportJson, MARKDOWN_NEW, MARKDOWN_OLD, storeJson, T_EXPORT } from './fixtures';
+import { readFile } from './read';
+import type { NamespaceRecord } from './types';
+
+function records(files: Record<string, string>): NamespaceRecord[] {
+  const out: NamespaceRecord[] = [];
+  for (const [path, text] of Object.entries(files)) {
+    const r = readFile(path, text);
+    if (r.kind === 'record') out.push(r.record);
+  }
+  return out;
+}
+
+const day = (y: number, m: number, d: number) => Math.floor(new Date(y, m - 1, d).getTime() / 1000);
+
+describe('host and date from the folder', () => {
+  it('takes the folder above the export as the machine, skipping Backups', () => {
+    expect(hostFromPath('_Telemetry/PC/16112026')).toBe('PC');
+    expect(hostFromPath('_Telemetry/Workstation/vor 08062026/Backups')).toBe('Workstation');
+    expect(hostFromPath('16112026')).toBeNull();
+  });
+
+  it('reads the names of the archive', () => {
+    expect(dateFromName('2026-12-15')).toEqual({ at: day(2026, 12, 15), guessed: false });
+    expect(dateFromName('27082026')).toEqual({ at: day(2026, 8, 27), guessed: false });
+    expect(dateFromName('27082026_2')).toEqual({ at: day(2026, 8, 27), guessed: false });
+    expect(dateFromName('08262026')).toEqual({ at: day(2026, 8, 26), guessed: false });
+    // 01.11. or January 11th: DDMM wins and says so.
+    expect(dateFromName('01112026')).toEqual({ at: day(2026, 11, 1), guessed: true });
+    expect(dateFromName('11112026')).toEqual({ at: day(2026, 11, 11), guessed: false });
+    expect(dateFromName('Backups')).toBeNull();
+    expect(dateFromName('99992026')).toBeNull();
+  });
+});
+
+describe('groupRecords', () => {
+  const files = {
+    '_Telemetry/PC/16112026/demo.nvim.md': MARKDOWN_OLD,
+    '_Telemetry/PC/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'STEVESPC', { commit: 'aaa1111' }),
+    '_Telemetry/PC/2026-12-10/demo.nvim.md': MARKDOWN_NEW,
+    '_Telemetry/PC/2026-12-10/lsp.nvim.json': exportJson('lsp.nvim', 'STEVESPC'),
+    '_Telemetry/OHANA/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'OHANA', { commit: 'bbb2222' }),
+    '_Telemetry/Workstation/vor 08062026/lsp.nvim.json': storeJson(),
+    '_Telemetry/Workstation/vor 08062026/Backups/lsp.nvim-20260821-112729.json': storeJson(),
+    'loose.nvim.json': storeJson(),
+  };
+  const machines = groupRecords(records(files));
+
+  it('groups by the host of the files, else the folder above, else unknown last', () => {
+    expect(machines.map((m) => m.host)).toEqual(['OHANA', 'PC', 'STEVESPC', 'Workstation', UNKNOWN_HOST]);
+  });
+
+  it('keeps the JSON of a namespace that has a Markdown beside it', () => {
+    const pc = machines.find((m) => m.host === 'STEVESPC')!;
+    expect(pc.exports).toHaveLength(1);
+    const e = pc.exports[0]!;
+    expect(e.records.map((r) => `${r.namespace}:${r.source}`)).toEqual(['demo.nvim:export', 'lsp.nvim:export']);
+    expect(e).toMatchObject({ host_from: 'file', at: T_EXPORT, at_from: 'file', sources: ['export'] });
+  });
+
+  it('dates a Markdown export by its folder name', () => {
+    const old = machines.find((m) => m.host === 'PC')!.exports[0]!;
+    expect(old).toMatchObject({ name: '16112026', host_from: 'path', at: day(2026, 11, 16), at_from: 'name', sources: ['markdown'] });
+  });
+
+  it('makes a backup folder an export of its own', () => {
+    const ws = machines.find((m) => m.host === 'Workstation')!;
+    expect(ws.exports.map((e) => e.name)).toEqual(['vor 08062026', 'Backups']);
+    expect(ws.exports[1]!.sources).toEqual(['backup']);
+  });
+
+  it('finds a namespace measured on two code states', () => {
+    const commits = commitsByNamespace(machines);
+    expect(commits.get('demo.nvim')).toEqual(['aaa1111', 'bbb2222']);
+    expect(commits.has('lsp.nvim')).toBe(false);
+  });
+});
