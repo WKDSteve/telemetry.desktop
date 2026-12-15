@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { count, fmtBucket, fmtCommit, fmtInt, fmtMs, fmtTime } from './format';
+import { count, fmtBucket, fmtCommit, fmtInt, fmtMs, fmtPct, fmtSigned, fmtTime } from './format';
 
 describe('format', () => {
   it('writes numbers the German way and a dash for what was not measured', () => {
@@ -21,5 +21,14 @@ describe('format', () => {
   it('writes a local day', () => {
     expect(fmtTime(Math.floor(new Date(2026, 10, 16).getTime() / 1000))).toBe('16.11.2026');
     expect(fmtTime(null)).toBe('—');
+  });
+
+  it('writes changes with their sign', () => {
+    expect(fmtSigned(1200)).toBe('+1.200');
+    expect(fmtSigned(-3)).toBe('-3');
+    expect(fmtSigned(0)).toBe('0');
+    expect(fmtPct(2)).toBe('+200 %');
+    expect(fmtPct(-0.5)).toBe('-50 %');
+    expect(fmtPct(null)).toBe('—');
   });
 });

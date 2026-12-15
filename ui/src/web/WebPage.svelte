@@ -4,10 +4,11 @@
 -->
 <script lang="ts">
   import { commitsByNamespace, groupRecords, type ExportGroup } from '../lib/telemetry/archive';
+  import { compareRecords, inOrder, parseAliases, sideBySide, type DiffKind, type DiffNote, type DiffRow, type SideBySide } from '../lib/telemetry/compare';
   import { byCalls, summarize, type NamespaceSummary } from '../lib/telemetry/metrics';
   import type { FnRow, NamespaceRecord } from '../lib/telemetry/types';
   import type { FolderRead, Pick } from './folder';
-  import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtMs, fmtSource, fmtTime } from './format';
+  import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtMs, fmtPct, fmtSigned, fmtSource, fmtTime } from './format';
   import SortTable from './SortTable.svelte';
   import type { Column } from './table';
   // The mark of the page, from assets/icons of this repository (rule APP-11); a data: URL in the single file.
@@ -134,6 +135,82 @@
   ];
 
   const fnRows = $derived(record ? byCalls(record.functions) : []);
+
+  // --- Two states of the namespace against each other ---------------------------------------------------------------
+
+  interface Candidate {
+    record: NamespaceRecord;
+    group: ExportGroup;
+  }
+  /** Every other file of the open namespace, in any export of any machine. */
+  const candidates = $derived(
+    record
+      ? exports.flatMap((group) => group.records.filter((r) => r.namespace === record.namespace && r.path !== record.path).map((r) => ({ record: r, group }) satisfies Candidate))
+      : [],
+  );
+  let compareWith = $state<string>('');
+  const other = $derived(candidates.find((c) => c.record.path === compareWith) ?? null);
+  /** When a file was written; a Markdown export names no time, so the day of its export folder stands in. */
+  const writtenAt = (r: NamespaceRecord): number | null => r.written_at ?? exports.find((e) => e.records.includes(r))?.at ?? null;
+  const pair = $derived(record && other ? inOrder(record, other.record, writtenAt) : null);
+  const comparison = $derived(pair ? compareRecords(pair[0], pair[1]) : null);
+
+  function candidateLabel(c: Candidate): string {
+    return `${fmtHost(c.group.host)} · ${c.group.name} · ${atText(c.group)} · ${fmtSource(c.record.source)}`;
+  }
+
+  /** A side of the pair as the page names it: machine, export, source. */
+  function sideLabel(r: NamespaceRecord): string {
+    const g = exports.find((e) => e.records.includes(r));
+    return g ? `${fmtHost(g.host)} · ${g.name} (${fmtSource(r.source)})` : r.path;
+  }
+
+  function noteText(n: DiffNote): string {
+    switch (n.kind) {
+      case 'started-differs':
+        return `Zwei Sammlungen: A sammelt seit ${fmtTime(n.a, true)}, B seit ${fmtTime(n.b, true)}. Die Differenz ist kein Zeitraum, sondern der Vergleich zweier Sammlungen.`;
+      case 'started-unknown':
+        return 'Der Beginn der Sammlung fehlt in A oder B: ob die Differenz ein Zeitraum ist, lässt sich nicht sagen.';
+      case 'code-changed':
+        return `Der Code-Stand hat sich geändert: A auf ${fmtCommit(n.a)}, B auf ${fmtCommit(n.b)}.`;
+      case 'code-unknown':
+        return 'Der Code-Stand fehlt in A oder B (info.commit): ob sich der Code dazwischen geändert hat, ist unbekannt.';
+      case 'counts-fell':
+        return `${count(n.functions, 'Funktion hat', 'Funktionen haben')} in B weniger Aufrufe als in A: dazwischen wurde zurückgesetzt, oder es sind zwei Sammlungen.`;
+      case 'markdown':
+        return 'Markdown ist dabei: kein Mittel im Zeitraum (Markdown rundet das Mittel), der Beginn nur auf die Minute.';
+    }
+  }
+
+  const KIND: Record<DiffKind, { label: string; order: number }> = {
+    new: { label: 'neu', order: 0 },
+    changed: { label: 'geändert', order: 1 },
+    cold: { label: 'kalt', order: 2 },
+  };
+
+  const diffColumns: Column<DiffRow>[] = [
+    { id: 'key', label: 'Funktion', type: 'text', value: (d) => d.key },
+    { id: 'kind', label: 'Art', type: 'number', value: (d) => KIND[d.kind].order, show: (d) => KIND[d.kind].label, title: (d) => (d.kind === 'cold' ? 'Vor A aufgerufen, seitdem nicht mehr' : d.kind === 'new' ? 'In A ohne Aufruf' : undefined) },
+    { id: 'a', label: 'A', type: 'number', value: (d) => d.a, show: (d) => fmtInt(d.a) },
+    { id: 'b', label: 'B', type: 'number', value: (d) => d.b, show: (d) => fmtInt(d.b) },
+    { id: 'delta', label: 'Δ', type: 'number', value: (d) => d.delta, show: (d) => fmtSigned(d.delta), mark: (d) => (d.delta < 0 ? 'warn' : undefined) },
+    { id: 'pct', label: 'Δ %', type: 'number', value: (d) => d.delta_pct, show: (d) => fmtPct(d.delta_pct) },
+    { id: 'pmean', label: 'Ø im Zeitraum', type: 'number', value: (d) => d.period_mean_ms, show: (d) => fmtMs(d.period_mean_ms), title: (d) => (d.period_timed ? `${fmtInt(d.period_timed)} gemessene Aufrufe zwischen A und B` : undefined) },
+  ];
+
+  // --- The namespace on every machine -------------------------------------------------------------------------------
+
+  let aliasText = $state('');
+  const aliasParse = $derived(parseAliases(aliasText));
+  const sides = $derived(record ? sideBySide(machines, record.namespace, aliasParse.aliases) : null);
+  type SideRow = SideBySide['rows'][number];
+  const sideColumns = $derived<Column<SideRow>[]>([
+    { id: 'key', label: 'Funktion', type: 'text', value: (r) => r.key },
+    ...(sides?.machines ?? []).flatMap((m, i): Column<SideRow>[] => [
+      { id: `calls-${i}`, label: `Aufrufe ${fmtHost(m.host)}`, type: 'number', value: (r) => r.cells[i]?.calls ?? null, show: (r) => fmtInt(r.cells[i]?.calls) },
+      { id: `mean-${i}`, label: `Ø ${fmtHost(m.host)}`, type: 'number', value: (r) => r.cells[i]?.mean_ms ?? null, show: (r) => fmtMs(r.cells[i]?.mean_ms) },
+    ]),
+  ]);
 </script>
 
 <header>
@@ -210,6 +287,67 @@
         {#key record.path}
           <SortTable caption="Funktionen von {record.namespace}" columns={fnColumns} rows={fnRows} rowKey={(f) => f.key} initial={{ id: 'calls', direction: 'descending' }} />
         {/key}
+      </section>
+
+      <section aria-labelledby="h-cmp">
+        <h2 id="h-cmp">Vergleich zweier Stände von {record.namespace}</h2>
+        {#if candidates.length === 0}
+          <p class="hint">Keine zweite Datei dieses Namespace im Ordner.</p>
+        {:else}
+          <div class="field">
+            <label for="cmp-with">Vergleichen mit</label>
+            <select id="cmp-with" name="compare-with" bind:value={compareWith}>
+              <option value="">(keiner)</option>
+              {#each candidates as c (c.record.path)}<option value={c.record.path}>{candidateLabel(c)}</option>{/each}
+            </select>
+          </div>
+          {#if comparison && pair}
+            <p class="meta" role="status" data-testid="cmp-summary">
+              A: {sideLabel(pair[0])}, B: {sideLabel(pair[1])}. {fmtInt(comparison.total_a)} → {fmtInt(comparison.total_b)} Aufrufe;
+              {fmtInt(comparison.counts.new)} neu, {fmtInt(comparison.counts.changed)} geändert, {fmtInt(comparison.counts.cold)} kalt.
+            </p>
+            {#if comparison.notes.length > 0}
+              <ul class="notes" data-testid="cmp-notes">
+                {#each comparison.notes as n (n.kind)}<li class:warn={n.kind !== 'markdown'}>{noteText(n)}</li>{/each}
+              </ul>
+            {/if}
+            {#key `${pair[0].path}|${pair[1].path}`}
+              <SortTable caption="Differenz von {record.namespace}, A → B" columns={diffColumns} rows={comparison.rows} rowKey={(d) => d.key} initial={{ id: 'kind', direction: 'ascending' }} />
+            {/key}
+          {/if}
+        {/if}
+      </section>
+
+      <section aria-labelledby="h-side">
+        <h2 id="h-side">{record.namespace} auf allen Rechnern</h2>
+        <div class="field">
+          <label for="aliases">Gleiche Rechner unter zwei Namen</label>
+          <input
+            id="aliases"
+            name="aliases"
+            type="text"
+            value={aliasText}
+            onchange={(e) => (aliasText = e.currentTarget.value)}
+            aria-describedby="aliases-help"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="done"
+          />
+          <span id="aliases-help" class="meta">Je Paar <code>alt = neu</code>, durch Komma getrennt, etwa <code>PC = DESKTOP-1</code>; gezeigt wird der Name rechts.</span>
+        </div>
+        {#if aliasParse.bad.length > 0}
+          <p class="warn" role="status">Kein Paar <code>alt = neu</code>, nicht verwendet: {aliasParse.bad.join(', ')}</p>
+        {/if}
+        {#if sides && sides.machines.length > 0}
+          <p class="meta" data-testid="side-machines">
+            Je Rechner der neueste Export: {sides.machines.map((m) => `${fmtHost(m.host)} (${m.export.name}, ${fmtSource(m.record.source)})`).join(' · ')}
+          </p>
+          {#key sideColumns.map((c) => c.label).join('|')}
+            <SortTable caption="{record.namespace} je Rechner" columns={sideColumns} rows={sides.rows} rowKey={(r) => r.key} initial={{ id: 'calls-0', direction: 'descending' }} />
+          {/key}
+        {/if}
       </section>
     {/if}
   {/if}
@@ -294,5 +432,37 @@
   }
   .skipped {
     margin-block: 0.5rem;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    margin-block: 0.5rem 1rem;
+    max-inline-size: 70ch;
+  }
+  .field select,
+  .field input {
+    font: inherit;
+    font-size: max(1rem, 1em);
+    min-block-size: 2.5rem;
+    padding-inline: 0.5rem;
+    max-inline-size: 100%;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--muted);
+    border-radius: 6px;
+  }
+  .field input {
+    inline-size: 40ch;
+  }
+  .field select:focus-visible,
+  .field input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .notes {
+    max-inline-size: 70ch;
+    padding-inline-start: 1.25rem;
   }
 </style>

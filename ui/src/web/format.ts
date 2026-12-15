@@ -52,3 +52,15 @@ export function fmtSource(kind: SourceKind): string {
 export function fmtCommit(commit: string | null): string {
   return commit === null ? DASH : commit.slice(0, 7);
 }
+
+const signed = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0, signDisplay: 'exceptZero' });
+
+/** A change with its sign: "+20", "−3", "0". */
+export function fmtSigned(n: number | null | undefined): string {
+  return n === null || n === undefined ? DASH : signed.format(n);
+}
+
+/** A share as a change in percent: 2 -> "+200 %"; null (no base) -> the dash. */
+export function fmtPct(share: number | null | undefined): string {
+  return share === null || share === undefined ? DASH : `${signed.format(share * 100)} %`;
+}

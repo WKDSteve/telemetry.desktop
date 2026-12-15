@@ -46,6 +46,16 @@ Each folder is one export. The machine is the `host` the files name, or else the
 like `<archive>/<machine>/<date>/<namespace>.json` is read as it is meant. Markdown has no per-day figures and rounds
 the mean; the page says so above every export it read from Markdown.
 
+## Comparing
+
+- **Two states of a namespace**: below its functions, pick another file of the same namespace (any export, any
+  machine). The page puts the earlier one first and lists each function as new (no calls in A), changed or cold (called
+  before A, not since), with the mean of the calls in between where both are JSON. It says when the two are no period
+  of one collection: another `started_at`, another commit, counts that went down (a reset), or Markdown on one side.
+- **All machines**: the namespace with the newest export of every machine side by side. When the same machine shows
+  up under two names (an old folder name and the `host` of newer exports), type `old = new` in the field above the
+  table; the page keeps nothing, so type it again after a reload.
+
 ## Building
 
 ```

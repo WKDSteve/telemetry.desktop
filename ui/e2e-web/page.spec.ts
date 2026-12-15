@@ -135,3 +135,39 @@ test('a Markdown export says what it cannot hold', async ({ page }) => {
   await expect(ns.getByRole('row', { name: /demo\.nvim/ })).toContainText('1.200');
   await clean(page, seen);
 });
+
+test('two states of a namespace as a difference, and the namespace on every machine', async ({ page }) => {
+  const seen = await watchPage(page, { pageUrl: pageUrl() });
+  await fakePicker(page, ARCHIVE, '_Telemetry');
+  await page.goto(pageUrl());
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+  await page.getByRole('button', { name: '_Telemetry/PC/2026-12-10' }).click();
+  await page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-10' }).getByRole('button', { name: 'demo.nvim' }).click();
+
+  // The same collection on OHANA, on another commit: nothing moved, every function is cold, the code change is named.
+  const choose = page.getByLabel('Vergleichen mit');
+  await choose.selectOption('_Telemetry/OHANA/2026-12-10/demo.nvim.json');
+  await expect(page.getByTestId('cmp-summary')).toContainText('0 neu, 0 geändert, 4 kalt');
+  await expect(page.getByTestId('cmp-notes')).toContainText('Der Code-Stand hat sich geändert');
+  await expect(page.getByTestId('cmp-notes')).not.toContainText('Zwei Sammlungen');
+  const diff = page.getByRole('table', { name: 'Differenz von demo.nvim, A → B' });
+  await expect(diff.getByRole('row', { name: /core\.parse/ })).toContainText('kalt');
+
+  // The old Markdown of PC: another collection, earlier, so it is A; its functions are partly gone in B.
+  await choose.selectOption('_Telemetry/PC/16112026/demo.nvim.md');
+  await expect(page.getByTestId('cmp-summary')).toContainText('A: PC · 16112026 (Markdown)');
+  await expect(page.getByTestId('cmp-notes')).toContainText('Zwei Sammlungen');
+  await expect(page.getByTestId('cmp-notes')).toContainText('Markdown ist dabei');
+  await expect(diff.getByRole('row', { name: /core\.lang\.is_source/ })).toContainText('-12.000');
+  await expect(diff.getByRole('row', { name: /core\.render/ })).toContainText('neu');
+
+  // Every machine with its newest export; PC and STEVESPC are one machine once the page is told so.
+  const side = () => page.getByRole('table', { name: 'demo.nvim je Rechner' });
+  await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe OHANA', 'Aufrufe PC', 'Aufrufe STEVESPC']);
+  await page.getByLabel('Gleiche Rechner unter zwei Namen').fill('PC = STEVESPC');
+  await page.getByLabel('Gleiche Rechner unter zwei Namen').press('Tab');
+  await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe OHANA', 'Aufrufe STEVESPC']);
+  await expect(page.getByTestId('side-machines')).toContainText('STEVESPC (2026-12-10, JSON-Export)');
+  await expect(side().getByRole('row', { name: /core\.parse/ })).toContainText('120');
+  await clean(page, seen);
+});
