@@ -25,7 +25,8 @@ Namen mit Punkt wie die `.nvim`-Plugins; wo ein Werkzeug keinen Punkt erlaubt (d
 cd ui && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm web:build && pnpm web:e2e
 ```
 
-- Je Commit `testing ci commit <sha> --quick --profile=quick` (Profile in `.testing.lua`), nie im Arbeitsbaum.
+- Je Commit `testing ci commit <sha> --quick --profile=quick --no-wsl` (Profile in `.testing.lua`), nie im Arbeitsbaum;
+  `--no-wsl`, weil node und pnpm nur unter Windows liegen.
 - Landen über die gehostete CI (öffentlich, `CI-05`): `testing ci land` statt `git push`; `main` rückt erst nach
   grünem Lauf auf `ci/<repo>-<sha>` vor. Die Form von `ci.yml` hält appkit `ci-kit/check` (Pfade der Jobs nur in
   `.github/ci-plan.txt`).

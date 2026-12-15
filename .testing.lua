@@ -21,6 +21,7 @@ end
 return {
   ci = {
     workflow = {
+      name = "telemetry.desktop",
       land = true,
     },
     default = "full",
