@@ -1,0 +1,15 @@
+/* The page's own rules on top of appkit-ui's tokens and base: the whole page in the scheme the system asks for. */
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+code {
+  font-size: 0.95em;
+}

@@ -1,0 +1,137 @@
+// The single file, opened from disk, on a fake folder: what it shows, and that it never does what it must not: a
+// request, a violation of its policy, an error of the page.
+
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
+import { violations, watchPage, type Watch } from 'appkit-web/e2e';
+import { exportJson, MARKDOWN_NEW, MARKDOWN_OLD, storeJson } from '../src/lib/telemetry/fixtures';
+
+const FILE = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist-web', 'telemetry.html');
+
+function pageUrl(): string {
+  if (!existsSync(FILE)) throw new Error(`${FILE} is not there: run "pnpm web:build" first`);
+  return pathToFileURL(FILE).href;
+}
+
+/** A folder for `showDirectoryPicker`, built from path -> text, as the File System Access API hands it out. */
+async function fakePicker(page: Page, files: Record<string, string>, rootName: string): Promise<void> {
+  await page.addInitScript(
+    ({ tree, root }: { tree: Record<string, string>; root: string }) => {
+      const enc = new TextEncoder();
+      const dir = (prefix: string, name: string): unknown => ({
+        kind: 'directory',
+        name,
+        queryPermission: () => Promise.resolve('granted'),
+        requestPermission: () => Promise.resolve('granted'),
+        async *values() {
+          const seen = new Set<string>();
+          for (const [path, text] of Object.entries(tree)) {
+            if (!path.startsWith(prefix)) continue;
+            const rest = path.slice(prefix.length);
+            const head = rest.split('/')[0] as string;
+            if (seen.has(head)) continue;
+            seen.add(head);
+            if (rest.includes('/')) yield dir(`${prefix}${head}/`, head);
+            else {
+              const bytes = enc.encode(text);
+              yield { kind: 'file', name: head, getFile: () => Promise.resolve({ size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.slice().buffer) }) };
+            }
+          }
+        },
+      });
+      const win = window as unknown as Record<string, unknown>;
+      win['__pickerOptions'] = [] as unknown[];
+      win['showDirectoryPicker'] = (options: unknown) => {
+        (win['__pickerOptions'] as unknown[]).push(options);
+        return Promise.resolve(dir('', root));
+      };
+    },
+    { tree: files, root: rootName },
+  );
+}
+
+async function clean(page: Page, seen: Watch): Promise<void> {
+  expect(seen.requests).toEqual([]);
+  expect(seen.errors).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+}
+
+const ARCHIVE = {
+  'PC/16112026/demo.nvim.md': MARKDOWN_OLD,
+  'PC/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'STEVESPC', { commit: 'aaa1111bbbb', branch: 'main' }),
+  'PC/2026-12-10/demo.nvim.md': MARKDOWN_NEW,
+  'OHANA/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'OHANA', { commit: 'ccc2222dddd' }),
+  'Workstation/vor 08062026/lsp.nvim.json': storeJson(),
+  'Workstation/vor 08062026/_control.json': '{"data":{"disabled":{}},"saved_at":1}',
+  'Workstation/vor 08062026/broken.json': '{"data": ',
+  'notes.md': '# Notes\n',
+};
+
+test('the file holds the strict policy and reads a picked folder', async ({ page }) => {
+  const seen = await watchPage(page, { pageUrl: pageUrl() });
+  await fakePicker(page, ARCHIVE, '_Telemetry');
+  await page.goto(pageUrl());
+  const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  expect(policy).toContain("connect-src 'none'");
+  expect(policy).toContain("default-src 'none'");
+  expect(policy).not.toContain('wasm-unsafe-eval');
+
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+  await expect(page.getByTestId('summary')).toContainText('_Telemetry');
+  await expect(page.getByTestId('summary')).toContainText('4 Rechner, 4 Exporte');
+  expect(await page.evaluate(() => (window as unknown as { __pickerOptions: unknown[] }).__pickerOptions)).toEqual([{ id: 'telemetry-web-folder', mode: 'read' }]);
+
+  // The broken file is named, the files that are not ours are not.
+  await page.getByText('1 Datei übersprungen').click();
+  await expect(page.getByText('_Telemetry/Workstation/vor 08062026/broken.json')).toBeVisible();
+
+  const exports = page.getByRole('table', { name: 'Exporte je Rechner' });
+  await expect(exports.getByRole('row')).toHaveCount(5);
+  await expect(exports.getByRole('row', { name: /_Telemetry\/PC\/16112026/ })).toContainText('16.11.2026 (Ordnername)');
+  await expect(exports.getByRole('row', { name: /_Telemetry\/PC\/16112026/ })).toContainText('Markdown');
+  await clean(page, seen);
+});
+
+test('an export shows its namespaces, mixed code states and a namespace its functions', async ({ page }) => {
+  const seen = await watchPage(page, { pageUrl: pageUrl() });
+  await fakePicker(page, ARCHIVE, '_Telemetry');
+  await page.goto(pageUrl());
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+
+  await page.getByRole('button', { name: '_Telemetry/PC/2026-12-10' }).click();
+  const ns = page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-10' });
+  // The JSON wins over the Markdown beside it; the same namespace on OHANA has another commit.
+  await expect(ns.getByRole('row')).toHaveCount(2);
+  await expect(ns.getByRole('row', { name: /demo\.nvim/ })).toContainText('aaa1111 (gemischt)');
+  await expect(ns.getByRole('row', { name: /demo\.nvim/ })).toContainText('158');
+
+  await ns.getByRole('button', { name: 'demo.nvim' }).click();
+  const fns = page.getByRole('table', { name: 'Funktionen von demo.nvim' });
+  await expect(fns.getByRole('row')).toHaveCount(5);
+  const parse = fns.getByRole('row', { name: /core\.parse/ });
+  await expect(parse).toContainText('120');
+  await expect(parse).toContainText('2,00 ms');
+  await expect(parse).toContainText('1.500,00 ms');
+  await expect(parse).toContainText('< 10 ms');
+
+  // Sorting by name puts the rows in order and says so once.
+  await fns.getByRole('button', { name: 'Funktion' }).click();
+  await expect(fns.getByRole('columnheader', { name: 'Funktion' })).toHaveAttribute('aria-sort', 'ascending');
+  await expect(fns.getByRole('rowheader').first()).toHaveText('core.parse');
+  await expect(page.getByRole('status').filter({ hasText: 'Sortiert nach Funktion' })).toHaveCount(1);
+  await clean(page, seen);
+});
+
+test('a Markdown export says what it cannot hold', async ({ page }) => {
+  const seen = await watchPage(page, { pageUrl: pageUrl() });
+  await fakePicker(page, ARCHIVE, '_Telemetry');
+  await page.goto(pageUrl());
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+  await page.getByRole('button', { name: '_Telemetry/PC/16112026' }).click();
+  await expect(page.getByText('Aus Markdown gelesen')).toBeVisible();
+  const ns = page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/16112026' });
+  await expect(ns.getByRole('row', { name: /demo\.nvim/ })).toContainText('1.200');
+  await clean(page, seen);
+});
