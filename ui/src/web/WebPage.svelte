@@ -10,6 +10,7 @@
   import type { FnRow, NamespaceRecord } from '../lib/telemetry/types';
   import type { HubFeed, HubRead } from '../hub/feed';
   import type { FolderRead, Pick } from './folder';
+  import type { RecentList, RecentView } from './recent';
   import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtMs, fmtPct, fmtSigned, fmtSource, fmtTime } from './format';
   import SortTable from './SortTable.svelte';
   import type { Column } from './table';
@@ -20,6 +21,8 @@
     /** The web variant: the folder the person picks. */
     choose?: () => Promise<Pick>;
     read?: (folder: Pick & { kind: 'picked' }) => Promise<FolderRead>;
+    /** The folders read before (Chrome, Edge); none where the browser cannot keep a folder. */
+    recent?: RecentList;
     /** The page of the hub: the archive it reads, followed. */
     hub?: HubFeed;
     /** The mark in the title: the icon of the variant (the web one by default). */
@@ -27,7 +30,7 @@
     build: string | null;
   }
 
-  let { choose, read, hub, mark = logo, build }: Props = $props();
+  let { choose, read, recent, hub, mark = logo, build }: Props = $props();
 
   /** What the hub said last; `null` in the web variant and before its first answer. */
   let hubState = $state<HubRead | null>(null);
@@ -73,22 +76,72 @@
   async function pick() {
     if (!choose || !read) return;
     error = null;
-    const picked = await choose();
+    await load(await choose());
+  }
+
+  /** Reads what was picked or chosen from the list; a folder read moves to the top of the list. */
+  async function load(picked: Pick) {
+    if (!read) return;
     if (picked.kind === 'cancelled') return;
     if (picked.kind === 'failed') {
       error = picked.message;
+      await refreshRecent();
       return;
     }
     busy = true;
     try {
       exportDir = null;
       show(await read(picked));
+      await recent?.remember(picked.folder);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
     }
+    await refreshRecent();
   }
+
+  let recentItems = $state<RecentView[]>([]);
+
+  async function refreshRecent() {
+    if (!recent) return;
+    try {
+      recentItems = await recent.list();
+    } catch {
+      recentItems = [];
+    }
+  }
+
+  $effect(() => {
+    if (recent) void refreshRecent();
+  });
+
+  /** From the click: the browser's question for the permission needs it, so nothing comes before `open`. */
+  async function openRecent(id: string) {
+    if (!recent) return;
+    error = null;
+    await load(await recent.open(id));
+  }
+
+  async function forgetRecent(id: string) {
+    await recent?.forget(id);
+    await refreshRecent();
+  }
+
+  async function clearRecent() {
+    await recent?.clear();
+    await refreshRecent();
+  }
+
+  const ACCESS_NOTE: Record<RecentView['access'], string> = {
+    granted: '',
+    prompt: 'fragt nach Freigabe',
+    denied: 'nicht freigegeben',
+    gone: 'nicht mehr da',
+  };
+
+  /** The day a folder was read last, from ms. */
+  const usedOn = (ms: number) => (ms > 0 ? fmtTime(ms / 1000) : DASH);
 
   interface ExportRow {
     group: ExportGroup;
@@ -256,6 +309,24 @@
     {#if hub}<span class="muted">Archiv des Hubs, aktualisiert sich selbst</span>{/if}
     {#if build}<span class="muted">Build {build}</span>{/if}
   </div>
+  {#if !hub && recentItems.length > 0}
+    <section class="recent" aria-labelledby="recent-title">
+      <h2 id="recent-title">Zuletzt benutzt</h2>
+      <ul>
+        {#each recentItems as item (item.id)}
+          <li>
+            <button type="button" onclick={() => void openRecent(item.id)} disabled={busy || item.access === 'gone'}>
+              <span class="name" translate="no">{item.name}</span>
+              <span class="muted">{usedOn(item.lastUsed)}</span>
+            </button>
+            {#if ACCESS_NOTE[item.access]}<span class="muted">{ACCESS_NOTE[item.access]}</span>{/if}
+            <button type="button" class="forget" aria-label={`${item.name} aus der Liste entfernen`} onclick={() => void forgetRecent(item.id)}>Entfernen</button>
+          </li>
+        {/each}
+      </ul>
+      <button type="button" class="clear" onclick={() => void clearRecent()}>Liste leeren</button>
+    </section>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </header>
 
@@ -440,6 +511,35 @@
     display: flex;
     gap: 1rem;
     align-items: center;
+  }
+  .recent {
+    margin-block-start: 0.75rem;
+  }
+  .recent h2 {
+    font-size: 1rem;
+    margin-block: 0 0.4rem;
+  }
+  .recent ul {
+    list-style: none;
+    margin: 0 0 0.5rem;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+  .recent li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .recent .name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .recent .forget,
+  .recent .clear {
+    font-size: 0.85em;
   }
   .primary {
     background: var(--accent);

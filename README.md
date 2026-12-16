@@ -24,7 +24,14 @@ The newest green state of `main` is the pre-release
 download `telemetry.html` and `SHA256SUMS`, check the file against the sums (the page of the release has the
 PowerShell line) and open it in Chrome, Edge or Firefox from disk. No install, no server, no login. In Chrome and Edge
 the page asks for the folder with the system's folder dialog, which opens where you were last time; in Firefox it
-takes the folder through a file input. The page keeps nothing: pick the folder again after a reload.
+takes the folder through a file input.
+
+The page keeps no content of the files. In Chrome and Edge it keeps the last five folders it read, as the browser's
+references to them (in the IndexedDB of the page, also when it is opened from disk): they stand under „Zuletzt benutzt“
+next to „Ordner wählen“ with the day they were read, and a click reads one again. After a restart of the browser the
+click asks once more for the permission to read it; a folder that was moved or deleted says so. Each one can be removed,
+and „Liste leeren“ removes them all. Firefox and Safari cannot keep a folder at all, so they show no such list: pick the
+folder again after a reload.
 
 ## The hub
 

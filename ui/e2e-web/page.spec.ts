@@ -23,8 +23,14 @@ async function fakePicker(page: Page, files: Record<string, string>, rootName: s
       const dir = (prefix: string, name: string): unknown => ({
         kind: 'directory',
         name,
-        queryPermission: () => Promise.resolve('granted'),
-        requestPermission: () => Promise.resolve('granted'),
+        // After a reload Chrome asks again: the test sets __perm to 'prompt' for that.
+        queryPermission: () => Promise.resolve(sessionStorage.getItem('__perm') ?? 'granted'),
+        requestPermission: () => {
+          sessionStorage.setItem('__asked', String(Number(sessionStorage.getItem('__asked') ?? '0') + 1));
+          sessionStorage.removeItem('__perm');
+          return Promise.resolve('granted');
+        },
+        isSameEntry: (other: { name?: string }) => Promise.resolve(other?.name === name),
         async *values() {
           const seen = new Set<string>();
           for (const [path, text] of Object.entries(tree)) {
@@ -41,6 +47,50 @@ async function fakePicker(page: Page, files: Record<string, string>, rootName: s
           }
         },
       });
+      // IndexedDB keeps real handles only; a fake one is no structured-cloneable value. So a fake IndexedDB, kept in
+      // sessionStorage (it survives a reload), stores a handle as its name and gives back the fake folder of that name.
+      const KEY = '__fakeIdb';
+      const saved = (): Record<string, string> => JSON.parse(sessionStorage.getItem(KEY) ?? '{}') as Record<string, string>;
+      const pack = (v: unknown) =>
+        JSON.stringify(v, (_k, x: unknown) => (x && typeof x === 'object' && (x as { kind?: string }).kind === 'directory' ? { __dir: (x as { name: string }).name } : x));
+      const unpack = (t: string | undefined) =>
+        t === undefined ? undefined : JSON.parse(t, (_k, x: unknown) => (x && typeof x === 'object' && '__dir' in x ? dir('', (x as { __dir: string }).__dir) : x));
+      const later = (fn: () => void) => setTimeout(fn, 0);
+      type Req = { result?: unknown; onsuccess?: () => void };
+      type Tx = { oncomplete?: () => void; objectStore?: unknown };
+      const fakeIdb = {
+        open(db: string) {
+          const req: Req = {};
+          later(() => {
+            req.result = {
+              transaction(store: string) {
+                const tx: Tx = {};
+                const key = (k: string) => `${db}/${store}/${k}`;
+                tx.objectStore = () => ({
+                  get(k: string) {
+                    const r: Req = {};
+                    later(() => ((r.result = unpack(saved()[key(k)])), tx.oncomplete?.()));
+                    return r;
+                  },
+                  put(value: unknown, k: string) {
+                    const r: Req = {};
+                    later(() => {
+                      sessionStorage.setItem(KEY, JSON.stringify({ ...saved(), [key(k)]: pack(value) }));
+                      r.result = k;
+                      tx.oncomplete?.();
+                    });
+                    return r;
+                  },
+                });
+                return tx;
+              },
+            };
+            req.onsuccess?.();
+          });
+          return req;
+        },
+      };
+      Object.defineProperty(window, 'indexedDB', { value: fakeIdb, configurable: true });
       const win = window as unknown as Record<string, unknown>;
       win['__pickerOptions'] = [] as unknown[];
       win['showDirectoryPicker'] = (options: unknown) => {
@@ -169,5 +219,38 @@ test('two states of a namespace as a difference, and the namespace on every mach
   await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe OHANA', 'Aufrufe STEVESPC']);
   await expect(page.getByTestId('side-machines')).toContainText('STEVESPC (2026-12-10, JSON-Export)');
   await expect(side().getByRole('row', { name: /core\.parse/ })).toContainText('120');
+  await clean(page, seen);
+});
+
+test('a folder read before is one click away after a reload, and can be removed', async ({ page }) => {
+  const seen = await watchPage(page, { pageUrl: pageUrl() });
+  await fakePicker(page, ARCHIVE, '_Telemetry');
+  await page.goto(pageUrl());
+  await expect(page.getByRole('heading', { name: 'Zuletzt benutzt' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+  await expect(page.getByTestId('summary')).toContainText('4 Rechner, 4 Exporte');
+  const recent = page.getByRole('region', { name: 'Zuletzt benutzt' });
+  const day = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+  await expect(recent.getByRole('button', { name: `_Telemetry ${day}` })).toBeVisible();
+
+  // After a reload the browser wants to be asked again: the click asks, then reads, without the picker.
+  await page.evaluate(() => sessionStorage.setItem('__perm', 'prompt'));
+  await page.reload();
+  await expect(recent.getByText('fragt nach Freigabe')).toBeVisible();
+  await recent.getByRole('button', { name: `_Telemetry ${day}` }).click();
+  await expect(page.getByTestId('summary')).toContainText('4 Rechner, 4 Exporte');
+  expect(await page.evaluate(() => sessionStorage.getItem('__asked'))).toBe('1');
+  expect(await page.evaluate(() => (window as unknown as { __pickerOptions: unknown[] }).__pickerOptions)).toEqual([]);
+  await expect(recent.getByText('fragt nach Freigabe')).toHaveCount(0);
+
+  await recent.getByRole('button', { name: '_Telemetry aus der Liste entfernen' }).click();
+  await expect(page.getByRole('heading', { name: 'Zuletzt benutzt' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Zuletzt benutzt' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+  await recent.getByRole('button', { name: 'Liste leeren' }).click();
+  await expect(page.getByRole('heading', { name: 'Zuletzt benutzt' })).toHaveCount(0);
   await clean(page, seen);
 });

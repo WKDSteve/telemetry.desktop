@@ -6,11 +6,12 @@ import 'appkit-ui/tokens.css';
 import './palette.css';
 import 'appkit-ui/base.css';
 import './page.css';
-import type { PickerWindow } from 'appkit-web/folder';
+import { idbKeyValue, pickerSupport, RecentFolders, type PickerWindow } from 'appkit-web/folder';
 import type { InputDocument } from 'appkit-web/folder-input';
 import { mount } from 'svelte';
 import logo from '../../assets/icons/telemetry-web/telemetry-web-small.svg?url';
-import { chooseFolder, readFolder } from './web/folder';
+import { chooseFolder, HANDLES_DB, readFolder } from './web/folder';
+import { recentList } from './web/recent';
 import WebPage from './web/WebPage.svelte';
 
 declare const __WEB_BUILD__: string | null;
@@ -23,11 +24,18 @@ document.head.append(Object.assign(document.createElement('link'), { rel: 'icon'
 
 const win = window as unknown as PickerWindow & { document: InputDocument };
 
+// Only where the picker hands out handles the browser can keep (Chrome, Edge); a database of this page's own name.
+const recent =
+  pickerSupport(win) === 'ok' && typeof window.indexedDB !== 'undefined'
+    ? recentList(new RecentFolders(idbKeyValue(window.indexedDB, HANDLES_DB)), Date.now)
+    : undefined;
+
 mount(WebPage, {
   target,
   props: {
     choose: () => chooseFolder(win),
     read: (picked) => readFolder(picked.folder),
+    recent,
     build: __WEB_BUILD__,
   },
 });
