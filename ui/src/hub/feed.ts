@@ -109,9 +109,32 @@ export function hubFeed(env: FeedEnv): HubFeed {
 
       const load = async () => {
         const result = await client.snapshot(etag);
-        if (result.kind === 'not_modified') return;
+        // A page that went (or a session that ended) meanwhile is told nothing more.
+        if (stop.signal.aborted || result.kind === 'not_modified') return;
         etag = result.etag;
         onRead(toHubRead(result.doc as ArchiveDoc));
+      };
+
+      // One read at a time, in order: a read asked for while one runs is made once after it, so an older answer never
+      // comes last and replaces a newer one.
+      let running: Promise<void> | null = null;
+      let again = false;
+      const refresh = (): Promise<void> => {
+        if (running) {
+          again = true;
+          return running;
+        }
+        running = (async () => {
+          try {
+            do {
+              again = false;
+              await load();
+            } while (again && !stop.signal.aborted);
+          } finally {
+            running = null;
+          }
+        })();
+        return running;
       };
 
       const follow = async () => {
@@ -125,9 +148,12 @@ export function hubFeed(env: FeedEnv): HubFeed {
               {
                 onOpen: () => {
                   attempt = 0;
+                  // What changed between the last read and this stream has no event: read again (a 304 when
+                  // nothing did). This covers the start and every new stream after a break.
+                  void refresh().catch(report);
                 },
                 onMessage: (message: SseMessage) => {
-                  if (message.event === 'archive' || message.event === 'resync') void load().catch(report);
+                  if (message.event === 'archive' || message.event === 'resync') void refresh().catch(report);
                 },
               },
               stop.signal,
@@ -139,11 +165,10 @@ export function hubFeed(env: FeedEnv): HubFeed {
             }
           }
           if (stop.signal.aborted) return;
-          // Read again after a break: what changed meanwhile has no event any more.
+          // A pause before the next stream; it reads again once it is open.
           await new Promise<void>((done) => {
             timer = env.setTimeout(done, backoffSeconds(attempt++) * 1000);
           });
-          void load().catch(report);
         }
       };
 
@@ -168,7 +193,7 @@ export function hubFeed(env: FeedEnv): HubFeed {
             return;
           }
           client.setToken(token);
-          await load();
+          await refresh();
           if (stop.signal.aborted) return;
           void follow();
         } catch (e) {

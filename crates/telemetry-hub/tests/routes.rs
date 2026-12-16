@@ -220,6 +220,15 @@ async fn a_rescan_is_accepted_and_finds_what_changed() {
         "{}",
     )
     .unwrap();
+    // A query is refused, as on every other route.
+    let q = post(
+        &hub.server,
+        &format!("{}?x=1", route("rescan")),
+        Some(&hub.token),
+        "{}",
+    )
+    .await;
+    assert_eq!(q.status, 400, "{q:?}");
     let r = post(&hub.server, &route("rescan"), Some(&hub.token), "{}").await;
     assert_eq!(r.status, 202, "{r:?}");
     stream.until("event: archive").await;

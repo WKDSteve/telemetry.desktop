@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use axum::body::Bytes;
-use serde_json::json;
+use serde::Serialize;
 use tokio::sync::{broadcast, Notify};
 
-use crate::archive::{self, Archive, Limits};
+use crate::archive::{self, Archive, File, Limits, Skipped};
 
 /// What `snapshot` answers: the document and its tag.
 #[derive(Debug, Clone)]
@@ -39,37 +39,65 @@ impl State {
     }
 }
 
+#[derive(Serialize)]
+struct Doc<'a> {
+    schema: u32,
+    kind: &'static str,
+    state: &'static str,
+    folder: Option<&'a str>,
+    files: Vec<FileOut<'a>>,
+    skipped: Vec<SkippedOut<'a>>,
+    seen: usize,
+    truncated: bool,
+}
+
+#[derive(Serialize)]
+struct FileOut<'a> {
+    path: &'a str,
+    text: &'a str,
+}
+
+fn file_out(f: &File) -> FileOut<'_> {
+    FileOut {
+        path: &f.path,
+        text: &f.text,
+    }
+}
+
+fn skipped_out(s: &Skipped) -> SkippedOut<'_> {
+    SkippedOut {
+        path: &s.path,
+        reason: &s.reason,
+    }
+}
+
+#[derive(Serialize)]
+struct SkippedOut<'a> {
+    path: &'a str,
+    reason: &'a str,
+}
+
 /// The document of `GET /api/telemetry/snapshot` (`telemetry.archive`, schema 1). Paths start with the folder's own
-/// name; the whole path of the folder is never in it.
+/// name; the whole path of the folder is never in it. Written straight from the archive, without a copy of its texts
+/// in between: the archive may hold up to [`archive::MAX_TOTAL`] of them.
 #[must_use]
-pub fn document(state: State, folder: Option<&str>, archive: Option<&Archive>) -> String {
-    let files: Vec<_> = archive
-        .map(|a| {
-            a.files
-                .iter()
-                .map(|f| json!({ "path": f.path, "text": f.text }))
-                .collect()
-        })
-        .unwrap_or_default();
-    let skipped: Vec<_> = archive
-        .map(|a| {
-            a.skipped
-                .iter()
-                .map(|s| json!({ "path": s.path, "reason": s.reason }))
-                .collect()
-        })
-        .unwrap_or_default();
-    json!({
-        "schema": 1,
-        "kind": "telemetry.archive",
-        "state": state.code(),
-        "folder": folder,
-        "files": files,
-        "skipped": skipped,
-        "seen": archive.map_or(0, |a| a.seen),
-        "truncated": archive.is_some_and(|a| a.truncated),
-    })
-    .to_string()
+pub fn document(state: State, folder: Option<&str>, archive: Option<&Archive>) -> Vec<u8> {
+    let doc = Doc {
+        schema: 1,
+        kind: "telemetry.archive",
+        state: state.code(),
+        folder,
+        files: archive
+            .map(|a| a.files.iter().map(file_out).collect())
+            .unwrap_or_default(),
+        skipped: archive
+            .map(|a| a.skipped.iter().map(skipped_out).collect())
+            .unwrap_or_default(),
+        seen: archive.map_or(0, |a| a.seen),
+        truncated: archive.is_some_and(|a| a.truncated),
+    };
+    // Strings and numbers only: writing them cannot fail.
+    serde_json::to_vec(&doc).unwrap_or_default()
 }
 
 /// Read the archive at `root` (or say there is none) into a snapshot.
@@ -102,9 +130,9 @@ pub fn read(root: Option<&Path>, limits: Limits) -> Snapshot {
 }
 
 /// The tag of a document that is not an archive (FNV-1a of its text).
-fn tag(body: &str) -> String {
+fn tag(body: &[u8]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in body.as_bytes() {
+    for b in body {
         hash ^= u64::from(*b);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
@@ -119,6 +147,7 @@ pub struct Store {
     rev: AtomicU64,
     changes: broadcast::Sender<u64>,
     rescan: Notify,
+    scans: AtomicU64,
 }
 
 impl Store {
@@ -134,6 +163,7 @@ impl Store {
             rev: AtomicU64::new(1),
             changes,
             rescan: Notify::new(),
+            scans: AtomicU64::new(1),
         }
     }
 
@@ -168,6 +198,7 @@ impl Store {
     /// Read the folder again; when the snapshot changed, hold the new one and announce its revision. Blocking: the
     /// refresher calls it on a thread for blocking work. Returns whether it changed.
     pub fn refresh(&self) -> bool {
+        self.scans.fetch_add(1, Ordering::SeqCst);
         let next = read(self.root.as_deref(), self.limits);
         let mut held = self
             .current
@@ -182,6 +213,12 @@ impl Store {
         // Nobody listening is fine: the next stream reads the snapshot first.
         let _ = self.changes.send(rev);
         true
+    }
+
+    /// How often the folder was read, the first read of `new` included.
+    #[must_use]
+    pub fn scans(&self) -> u64 {
+        self.scans.load(Ordering::SeqCst)
     }
 
     /// A page asks for a scan (it got the focus back); the refresher does it.

@@ -90,10 +90,10 @@ mod tests {
         assert!(crate::IDENTITY.program_file().starts_with("telemetry-hub"));
     }
 
-    /// The desktop link keeps what the link of the script host was: the name `Telemetry.lnk`,
-    /// `start --open`, minimized, the description of the app.
+    /// The desktop link (`install --shortcut`) is the one of the kit: the name `Telemetry.lnk`, `start --open`,
+    /// minimized, the description of the app.
     #[test]
-    fn the_desktop_link_is_the_one_it_always_was() {
+    fn the_desktop_link_opens_the_page() {
         assert_eq!(
             appkit_hub::background::desktop_link_name(crate::IDENTITY.title),
             "Telemetry.lnk"

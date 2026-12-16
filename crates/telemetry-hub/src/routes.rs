@@ -124,7 +124,10 @@ async fn events(
 
 /// `POST /api/telemetry/rescan`: a page that got the focus back asks for a scan. The answer is 202: the scan runs on its
 /// own, and the event stream tells when it found a change.
-async fn rescan(State(st): State<Arc<Shared>>) -> Response {
+async fn rescan(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    if let Some(response) = no_query(query.as_deref()) {
+        return response;
+    }
     st.rt().store.request_rescan();
     (StatusCode::ACCEPTED, axum::Json(json!({ "ok": true }))).into_response()
 }

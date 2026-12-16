@@ -87,19 +87,22 @@ interface Call {
   url: string;
   auth: string | null;
   method: string;
+  ifNoneMatch: string | null;
 }
 
 /** A hub that answers the exchange, the snapshot and an event stream that ends at once. */
-function fakeEnv(opts: { hash?: string; stored?: string; snapshotStatus?: number } = {}) {
+function fakeEnv(opts: { hash?: string; stored?: string; snapshotStatus?: number; snapshotGate?: Promise<void> } = {}) {
   const calls: Call[] = [];
   const store = new Map<string, string>(opts.stored ? [[TOKEN_KEY, opts.stored]] : []);
   const replaced: string[] = [];
   const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const headers = new Headers(init?.headers);
-    calls.push({ url, auth: headers.get('Authorization'), method: init?.method ?? 'GET' });
+    calls.push({ url, auth: headers.get('Authorization'), method: init?.method ?? 'GET', ifNoneMatch: headers.get('If-None-Match') });
     if (url === '/auth/exchange') return new Response(JSON.stringify({ token: 'T1' }), { status: 200 });
     if (url === '/api/telemetry/snapshot') {
+      if (opts.snapshotGate) await opts.snapshotGate;
+      if (headers.get('If-None-Match') === '"abc"') return new Response(null, { status: 304, headers: { ETag: '"abc"' } });
       const status = opts.snapshotStatus ?? 200;
       if (status !== 200) return new Response('{"error":{"code":"x","message":"no"}}', { status });
       return new Response(JSON.stringify(doc()), { status: 200, headers: { ETag: '"abc"' } });
@@ -155,6 +158,36 @@ describe('hubFeed', () => {
     expect(read.state).toBe('ready');
     expect(calls.map((c) => c.url)).not.toContain('/auth/exchange');
     expect(calls[0]).toMatchObject({ url: '/api/telemetry/snapshot', auth: 'Bearer T0' });
+  });
+
+  it('reads again once the stream is open, so a change before it is not lost', async () => {
+    const { env, calls } = fakeEnv({ stored: 'T0' });
+    const { stop } = await first(env);
+    for (let i = 0; i < 50 && calls.filter((c) => c.url === '/api/telemetry/snapshot').length < 2; i += 1) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    stop();
+    const reads = calls.filter((c) => c.url === '/api/telemetry/snapshot');
+    expect(reads).toHaveLength(2);
+    // The second read names what it has: nothing changed, so the hub says 304.
+    expect(reads[1]!.ifNoneMatch).toBe('"abc"');
+    expect(calls.findIndex((c) => c.url === '/api/telemetry/events')).toBeLessThan(calls.lastIndexOf(reads[1]!));
+  });
+
+  it('tells a page that went nothing more, also not what was on its way', async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const { env } = fakeEnv({ stored: 'T0', snapshotGate: gate });
+    const reads: HubRead[] = [];
+    const stop = hubFeed(env).start(
+      (read) => reads.push(read),
+      () => {},
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    stop();
+    open();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(reads).toEqual([]);
   });
 
   it('without a session it says so and asks nothing', async () => {
