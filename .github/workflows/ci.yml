@@ -1,6 +1,10 @@
-# CI of telemetry.desktop: the page of the web variant on Linux and Windows. Type check, unit tests, the single-file
-# build (its shell may load nothing: web/pack.mjs refuses it) and the browser tests on file:// in the runner's Chrome
-# (no request, no violation of the policy).
+# CI of telemetry.desktop:
+# - web: the page of the web variant on Linux and Windows. Type check, unit tests, the single-file build (its shell may
+#   load nothing: web/pack.mjs refuses it) and the browser tests on file:// in the runner's Chrome (no request, no
+#   violation of the policy).
+# - rust: the hub (crates/telemetry-hub) on Windows, the one system it is released for: clippy, the tests (the security
+#   matrix of appkit-testkit among them), the release build as a window program, the browser tests of the page it serves,
+#   the install and uninstall scripts, and that no test left anything in the temp dir.
 #
 # The shape of the family (appkit ci-kit): `plan` first, then every job with `needs: plan`; the paths of each job are
 # named once in .github/ci-plan.txt. Runs on main, on the check branches of `testing ci land` (ci/**: main moves only
@@ -113,3 +117,65 @@ jobs:
         if: ${{ matrix.os == 'ubuntu-24.04' }}
         continue-on-error: true
         run: pnpm exec modern-web-guidance legacy-scan src --json
+
+  rust:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).rust != 'reuse' }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-rust
+      - run: cargo --version && pnpm --version
+      # The binary embeds the page (crates/telemetry-hub/build.rs).
+      - name: Build the page
+        run: |
+          pnpm --dir ui install --frozen-lockfile
+          pnpm --dir ui build
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The tests of this job get a temp dir of their own, empty at the start, so the count after them sees only what
+      # they left. TEMP and TMP are read on Windows, TMPDIR elsewhere. `New-Item` fails when the folder is there already,
+      # so "empty at the start" is checked, not assumed.
+      - name: Temp dir of this job
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "job-temp-$env:GITHUB_JOB-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
+          "TEMP=$dir", "TMP=$dir", "TMPDIR=$dir", "JOB_TEMP=$dir" | Add-Content -Path $env:GITHUB_ENV
+      - run: cargo test --workspace --locked
+      # The release build is a window program (no console window for the link, the login entry or a double click); a
+      # debug build stays a console program, so only a release test run proves the attribute.
+      - name: The release build is a window program
+        run: cargo test --profile release-test --locked -p telemetry-hub --test window_program
+      - name: The tests left nothing in the temp dir
+        run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP" --strict
+      # The page the hub serves, in the runner's Chrome against the debug build of the tests above: pairing, the archive,
+      # a change of the folder without a reload, no request to another origin. After the strict count, since Chrome may
+      # leave files of its own in the temp dir; the count after the install scripts still sees a folder of the tests.
+      - name: The page of the hub
+        run: pnpm --dir ui hub:e2e
+      # The install script of a release (the one of appkit's release-kit that Cargo.lock pins) and the uninstall script
+      # against this build, in folders of their own: the login entry and the link of the runner are left alone, nothing
+      # is downloaded.
+      - name: Install and uninstall scripts
+        run: pwsh -NoProfile -File scripts/test-install.ps1 target/debug/telemetry-hub.exe
+      - name: The install scripts left nothing in the temp dir
+        run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP"
+      - name: PSScriptAnalyzer on the scripts
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -ErrorAction Stop
+          $found = Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Error, Warning
+          $found | Format-Table -AutoSize | Out-String | Write-Output
+          if ($found) { exit 1 }

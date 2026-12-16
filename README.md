@@ -9,8 +9,13 @@ A sibling of [testing-desktop](https://github.com/WKDSteve/testing-desktop) and
 [tasks-desktop](https://github.com/WKDSteve/tasks-desktop), built on the same parts
 ([appkit](https://github.com/WKDSteve/appkit)).
 
-**Status: pre-alpha. No release yet.** Today there is the web variant: one HTML file you open from disk. It reads a
-folder you pick and sends nothing anywhere. A native app follows later.
+**Status: pre-alpha. No release yet.** There are two variants of the same page:
+
+- **the web variant**: one HTML file you open from disk. It reads a folder you pick and sends nothing anywhere.
+- **the hub** (Windows): a small local server, `telemetry-desktop`, that serves the page, reads the archive folder named
+  in its settings and updates the page by itself when an export arrives. It listens on `127.0.0.1` only, and only a
+  browser paired with its link gets the data. [hub-desktop](https://github.com/WKDSteve/hub-desktop) starts it like
+  the other apps of the family.
 
 ## Get the page
 
@@ -20,6 +25,26 @@ download `telemetry.html` and `SHA256SUMS`, check the file against the sums (the
 PowerShell line) and open it in Chrome, Edge or Firefox from disk. No install, no server, no login. In Chrome and Edge
 the page asks for the folder with the system's folder dialog, which opens where you were last time; in Firefox it
 takes the folder through a file input. The page keeps nothing: pick the folder again after a reload.
+
+## The hub
+
+Download `telemetry-hub-windows-x86_64.exe`, `install.ps1` and `SHA256SUMS` from
+[`latest`](https://github.com/WKDSteve/telemetry.desktop/releases/tag/latest) and run `install.ps1` from a terminal
+(for the current user, no administrator rights). It puts the program in `%LOCALAPPDATA%\telemetry-desktop\bin` and
+makes it a command, `telemetry-desktop`, in every new terminal (a starter in `%LOCALAPPDATA%\appkit-family\bin`, on
+the PATH of your user). `telemetry-desktop autostart on` starts it with your login. Then:
+
+```
+telemetry-desktop archive <folder>   # the folder of the exports (absolute, or relative to where you are)
+telemetry-desktop restart            # the hub reads the archive it was started with
+telemetry-desktop open               # opens the page with a pairing link
+```
+
+`telemetry-desktop archive` shows the folder, `--clear` forgets it; `TELEMETRY_DESKTOP_ARCHIVE` overrides the setting
+for one start. The hub reads only `.json` and `.md` files below the folder (at most 20 000 files, 16 MiB each, 64 MiB
+in all; `.git`, `node_modules` and `.cache` are left out), follows no link, writes nothing there and reads again when
+something changes, or once a minute. `telemetry-desktop --help` lists the rest (`status`, `stop`, `autostart`,
+`uninstall`). `uninstall.ps1` of the release takes the program away; the archive is never touched.
 
 ## Where the data is
 
@@ -64,6 +89,11 @@ pnpm install --frozen-lockfile
 pnpm check && pnpm test
 pnpm web:build          # writes ui/dist-web/telemetry.html and SHA256SUMS
 pnpm web:e2e            # opens the file in the system's Chrome: no request, no policy violation
+pnpm build              # the page of the hub, ui/dist (the program embeds it)
+cd ..
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cd ui && pnpm hub:e2e   # the page of target/debug/telemetry-hub against an archive of synthetic files
 ```
 
 ## License

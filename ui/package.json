@@ -6,8 +6,10 @@
   "scripts": {
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
+    "build": "vite build --mode hub",
     "web:build": "vite build --mode web && node web/pack.mjs",
-    "web:e2e": "playwright test -c playwright.web.config.ts"
+    "web:e2e": "playwright test -c playwright.web.config.ts",
+    "hub:e2e": "playwright test -c playwright.hub.config.ts"
   },
   "browserslist": [
     "baseline widely available"

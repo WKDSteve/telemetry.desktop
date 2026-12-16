@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/telemetry-hub"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+authors = ["Stefan Bartl"]
+repository = "https://github.com/WKDSteve/telemetry.desktop"
+
+# The kit the hub is built on, pinned by its tag; the page takes appkit-ui and appkit-web from the same tag
+# (ui/package.json).
+[workspace.dependencies]
+appkit-core = { git = "https://github.com/WKDSteve/appkit", tag = "v0.109.0" }
+appkit-hub = { git = "https://github.com/WKDSteve/appkit", tag = "v0.109.0" }
+appkit-testkit = { git = "https://github.com/WKDSteve/appkit", tag = "v0.109.0" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+# The program `telemetry-hub install` copies: small and quick to start.
+[profile.release]
+lto = "thin"
+strip = true
+
+# The release test of the CI (`cargo test --profile release-test`, tests/window_program.rs): what it proves hangs on
+# `debug_assertions` being off, not on LTO.
+[profile.release-test]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+
+# Line tables only in debug and test builds: backtraces keep file and line.
+[profile.dev]
+debug = "line-tables-only"

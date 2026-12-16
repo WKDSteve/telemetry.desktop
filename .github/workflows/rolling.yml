@@ -2,14 +2,16 @@
 # pre-release `latest` of this repository, whose files are replaced each time (rule of the family: the newest green
 # commit of main, never a tip that is red or still in CI; the channel only moves forward).
 #
-#   telemetry.html   the web variant, one file opened from disk (ui/web/pack.mjs)
-#   SHA256SUMS       its checksum (appkit release-kit)
-#   version.json     the commit it was built from (appkit release-kit)
+#   telemetry.html                     the web variant, one file opened from disk (ui/web/pack.mjs)
+#   telemetry-hub-windows-x86_64.exe   the hub for Windows, the same page in it (crates/telemetry-hub)
+#   install.ps1, uninstall.ps1         its install script (appkit release-kit, stamped) and scripts/uninstall.ps1
+#   SHA256SUMS                         the checksums (appkit release-kit)
+#   version.json                       the commit it was built from (appkit release-kit)
 #
 # Deciding (prepare) and publishing (publish) are the actions of appkit's release-kit, pinned by the commit of the tag
-# the page pins (appkit-ui, appkit-web: v0.109.0). There are no install scripts: the page installs nothing. All jobs
+# the page and the hub pin (appkit-ui, appkit-web, appkit-hub: v0.109.0). All jobs
 # run on GitHub-hosted runners with the token of the workflow; no secret, and nothing of this reaches the maintainer's
-# machine. The page is the one ci.yml tested: built from the same commit, with the same lockfile.
+# machine. Page and program are the ones ci.yml tested: built from the same commit, with the same lockfiles.
 #
 # Actions are pinned by commit; a job gets only the rights it needs.
 
@@ -103,9 +105,53 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The hub for Windows, on a hosted runner: the page first (it is part of the binary), then the program.
+  hub:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.current == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - name: Build the page
+        env:
+          WEB_BUILD: ${{ needs.prepare.outputs.short }}
+        run: |
+          pnpm --dir ui install --frozen-lockfile
+          pnpm --dir ui build
+      - name: Build the program
+        env:
+          TELEMETRY_HUB_BUILD: ${{ needs.prepare.outputs.short }}
+        run: cargo build --release --locked -p telemetry-hub
+      - name: Look at what it says
+        env:
+          SHORT: ${{ needs.prepare.outputs.short }}
+        run: |
+          got="$(target/release/telemetry-hub.exe --version)"
+          case "$got" in
+            *"(build ${SHORT})") ;;
+            *) echo "::error::the program says '$got', it should name the build ${SHORT}"; exit 1 ;;
+          esac
+          mkdir -p dist-hub
+          cp target/release/telemetry-hub.exe dist-hub/telemetry-hub-windows-x86_64.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rolling-hub-${{ needs.prepare.outputs.short }}
+          path: dist-hub/telemetry-hub-windows-x86_64.exe
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
-    needs: [prepare, build]
-    if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result == 'success' }}
+    needs: [prepare, build, hub]
+    if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result == 'success' && needs.hub.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -121,16 +167,27 @@ jobs:
         with:
           name: rolling-page-${{ needs.prepare.outputs.short }}
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rolling-hub-${{ needs.prepare.outputs.short }}
+          path: dist
       - name: Which files are there
         run: |
           ls -la dist
           test -f dist/telemetry.html
+          test -f dist/telemetry-hub-windows-x86_64.exe
       - uses: WKDSteve/appkit/release-kit/publish@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
         with:
           token: ${{ github.token }}
           tag: latest
           sha: ${{ needs.prepare.outputs.sha }}
           files: dist
-          expect: 1
-          app: telemetry.desktop
+          expect: 2
+          app: telemetry-desktop
+          windows-kind: hub
+          windows-program: telemetry-hub.exe
+          windows-release-asset: telemetry-hub-{version}-{triple}.zip
+          windows-rolling-asset: telemetry-hub-windows-x86_64.exe
+          extra: |
+            scripts/uninstall.ps1
           notes-file: .github/rolling-notes.md

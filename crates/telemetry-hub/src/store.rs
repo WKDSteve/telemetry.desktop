@@ -1,0 +1,264 @@
+//! The snapshot the hub holds: the archive as the page reads it, as one JSON document with its tag, read again when the
+//! folder changes. A change is announced to the event streams by its revision; the page then reads the snapshot again.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
+
+use axum::body::Bytes;
+use serde_json::json;
+use tokio::sync::{broadcast, Notify};
+
+use crate::archive::{self, Archive, Limits};
+
+/// What `snapshot` answers: the document and its tag.
+#[derive(Debug, Clone)]
+pub struct Snapshot {
+    pub body: Bytes,
+    pub etag: String,
+}
+
+/// Why there is nothing to show; `Ready` when the archive was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    /// No archive is set (`config.json`, `TELEMETRY_DESKTOP_ARCHIVE`).
+    NoArchive,
+    /// An archive is set, but the folder is not there or is not one.
+    Missing,
+    Ready,
+}
+
+impl State {
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NoArchive => "no_archive",
+            Self::Missing => "missing",
+            Self::Ready => "ready",
+        }
+    }
+}
+
+/// The document of `GET /api/telemetry/snapshot` (`telemetry.archive`, schema 1). Paths start with the folder's own
+/// name; the whole path of the folder is never in it.
+#[must_use]
+pub fn document(state: State, folder: Option<&str>, archive: Option<&Archive>) -> String {
+    let files: Vec<_> = archive
+        .map(|a| {
+            a.files
+                .iter()
+                .map(|f| json!({ "path": f.path, "text": f.text }))
+                .collect()
+        })
+        .unwrap_or_default();
+    let skipped: Vec<_> = archive
+        .map(|a| {
+            a.skipped
+                .iter()
+                .map(|s| json!({ "path": s.path, "reason": s.reason }))
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({
+        "schema": 1,
+        "kind": "telemetry.archive",
+        "state": state.code(),
+        "folder": folder,
+        "files": files,
+        "skipped": skipped,
+        "seen": archive.map_or(0, |a| a.seen),
+        "truncated": archive.is_some_and(|a| a.truncated),
+    })
+    .to_string()
+}
+
+/// Read the archive at `root` (or say there is none) into a snapshot.
+#[must_use]
+pub fn read(root: Option<&Path>, limits: Limits) -> Snapshot {
+    let Some(root) = root else {
+        let body = document(State::NoArchive, None, None);
+        return Snapshot {
+            etag: tag(&body),
+            body: Bytes::from(body),
+        };
+    };
+    let folder = root.file_name().map(|n| n.to_string_lossy().into_owned());
+    match archive::scan(root, limits) {
+        Ok(found) => {
+            let body = document(State::Ready, Some(&found.folder), Some(&found));
+            Snapshot {
+                etag: archive::digest(&found),
+                body: Bytes::from(body),
+            }
+        }
+        Err(_) => {
+            let body = document(State::Missing, folder.as_deref(), None);
+            Snapshot {
+                etag: tag(&body),
+                body: Bytes::from(body),
+            }
+        }
+    }
+}
+
+/// The tag of a document that is not an archive (FNV-1a of its text).
+fn tag(body: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in body.as_bytes() {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// The held snapshot, its revision and who wants to hear of a change.
+pub struct Store {
+    root: Option<PathBuf>,
+    limits: Limits,
+    current: RwLock<Arc<Snapshot>>,
+    rev: AtomicU64,
+    changes: broadcast::Sender<u64>,
+    rescan: Notify,
+}
+
+impl Store {
+    /// A store of the archive at `root`, read once now (on the calling thread: this is before the hub serves).
+    #[must_use]
+    pub fn new(root: Option<PathBuf>, limits: Limits) -> Self {
+        let first = read(root.as_deref(), limits);
+        let (changes, _) = broadcast::channel(16);
+        Self {
+            root,
+            limits,
+            current: RwLock::new(Arc::new(first)),
+            rev: AtomicU64::new(1),
+            changes,
+            rescan: Notify::new(),
+        }
+    }
+
+    /// The folder that is read, if one is set.
+    #[must_use]
+    pub fn root(&self) -> Option<&Path> {
+        self.root.as_deref()
+    }
+
+    #[must_use]
+    pub fn current(&self) -> Arc<Snapshot> {
+        Arc::clone(
+            &self
+                .current
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    }
+
+    #[must_use]
+    pub fn rev(&self) -> u64 {
+        self.rev.load(Ordering::SeqCst)
+    }
+
+    /// The changes from now on, and the revision the caller starts from.
+    #[must_use]
+    pub fn subscribe(&self) -> (broadcast::Receiver<u64>, u64) {
+        let rx = self.changes.subscribe();
+        (rx, self.rev())
+    }
+
+    /// Read the folder again; when the snapshot changed, hold the new one and announce its revision. Blocking: the
+    /// refresher calls it on a thread for blocking work. Returns whether it changed.
+    pub fn refresh(&self) -> bool {
+        let next = read(self.root.as_deref(), self.limits);
+        let mut held = self
+            .current
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if held.etag == next.etag {
+            return false;
+        }
+        *held = Arc::new(next);
+        let rev = self.rev.fetch_add(1, Ordering::SeqCst) + 1;
+        drop(held);
+        // Nobody listening is fine: the next stream reads the snapshot first.
+        let _ = self.changes.send(rev);
+        true
+    }
+
+    /// A page asks for a scan (it got the focus back); the refresher does it.
+    pub fn request_rescan(&self) {
+        self.rescan.notify_one();
+    }
+
+    /// Wait until a scan is asked for.
+    pub async fn rescan_asked(&self) {
+        self.rescan.notified().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scratch::Scratch;
+    use serde_json::Value;
+
+    fn doc(s: &Snapshot) -> Value {
+        serde_json::from_slice(&s.body).unwrap()
+    }
+
+    #[test]
+    fn no_archive_and_a_missing_one_say_so_without_the_path() {
+        let none = read(None, Limits::default());
+        assert_eq!(doc(&none)["state"], "no_archive");
+        assert_eq!(doc(&none)["folder"], Value::Null);
+        let dir = Scratch::new("store-missing");
+        let gone = read(Some(&dir.join("_Telemetry")), Limits::default());
+        let d = doc(&gone);
+        assert_eq!(d["state"], "missing");
+        assert_eq!(d["folder"], "_Telemetry");
+        assert!(!gone.etag.is_empty());
+        assert!(!String::from_utf8_lossy(&gone.body).contains(&*dir.to_string_lossy()));
+    }
+
+    #[test]
+    fn a_read_archive_carries_its_files_below_the_folders_name_only() {
+        let dir = Scratch::new("store-ready");
+        let root = dir.join("_Telemetry");
+        std::fs::create_dir_all(root.join("PC")).unwrap();
+        std::fs::write(root.join("PC").join("a.json"), "{}").unwrap();
+        let snap = read(Some(&root), Limits::default());
+        let d = doc(&snap);
+        assert_eq!(d["schema"], 1);
+        assert_eq!(d["kind"], "telemetry.archive");
+        assert_eq!(d["state"], "ready");
+        assert_eq!(d["files"][0]["path"], "_Telemetry/PC/a.json");
+        assert_eq!(d["files"][0]["text"], "{}");
+        assert_eq!(d["seen"], 1);
+        assert_eq!(d["truncated"], false);
+        let text = String::from_utf8_lossy(&snap.body).into_owned();
+        let parent = dir.to_string_lossy().replace('\\', "\\\\");
+        assert!(!text.contains(&parent), "{text}");
+    }
+
+    #[test]
+    fn a_refresh_announces_a_change_and_only_a_change() {
+        let dir = Scratch::new("store-refresh");
+        let root = dir.join("_Telemetry");
+        std::fs::create_dir_all(&root).unwrap();
+        let store = Store::new(Some(root.clone()), Limits::default());
+        let (mut rx, rev) = store.subscribe();
+        assert_eq!(rev, 1);
+        assert!(!store.refresh());
+        assert!(rx.try_recv().is_err());
+        std::fs::write(root.join("a.json"), "{}").unwrap();
+        assert!(store.refresh());
+        assert_eq!(rx.try_recv().unwrap(), 2);
+        assert_eq!(
+            doc(&store.current())["files"][0]["path"],
+            "_Telemetry/a.json"
+        );
+        // The folder goes away: that is a change too.
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(store.refresh());
+        assert_eq!(doc(&store.current())["state"], "missing");
+    }
+}

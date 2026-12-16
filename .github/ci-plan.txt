@@ -3,10 +3,12 @@
 # since. ci-kit/check (job hygiene) holds ci.yml to this file.
 visibility: public
 
-# What changes every job: the workflows, the manifests and locks of the page, the browser target.
-@common = .github,.mwgrc,ui/package.json,ui/pnpm-lock.yaml,ui/pnpm-workspace.yaml
+# What changes every job: the tools, the workflows, the manifests and locks of the page and the hub, the browser target.
+@common = tools,.github,.mwgrc,Cargo.toml,Cargo.lock,deny.toml,rustfmt.toml,ui/package.json,ui/pnpm-lock.yaml,ui/pnpm-workspace.yaml
 
 # The page reads ui/ and the icons it embeds (assets/icons).
 web = @common,ui,assets
+# The hub embeds ui/dist, so the Rust tests read the page too; the install scripts test the program.
+rust = @common,crates,scripts,assets,ui
 # No paths: hygiene runs for every new tree (it is the cheap one).
 hygiene =

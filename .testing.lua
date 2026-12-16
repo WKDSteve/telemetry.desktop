@@ -4,7 +4,8 @@
 -- them from its store, so the install step is a matter of seconds.
 --
 -- `quick` is the cheap part (install, svelte-check, vitest), `full` adds the single-file build and the browser tests
--- on file:// (Playwright with the Chrome of the machine), as the job `web` runs them.
+-- on file:// (Playwright with the Chrome of the machine), as the job `web` runs them, and the hub as the job `rust`
+-- runs it: the page of the hub, clippy, the Rust tests and the browser tests of the page it serves.
 --
 -- `workflow.land`: the repository is public, so it lands through the hosted CI (`testing ci land`): the commit goes to
 -- a check branch ci/<repo>-<sha>, ci.yml runs there on Linux and Windows, and main moves only once that run is green.
@@ -27,7 +28,7 @@ return {
     default = "full",
     profiles = {
       quick = { "install", "check", "unit" },
-      full = { "quick", "build", "e2e" },
+      full = { "quick", "build", "e2e", "hub_page", "clippy", "cargo_test", "hub_e2e" },
     },
     steps = {
       install = { run = ui("install", "--frozen-lockfile", "--prefer-offline"), timeout = "10m" },
@@ -35,6 +36,10 @@ return {
       unit = { run = ui("test") },
       build = { run = ui("web:build") },
       e2e = { run = ui("web:e2e"), timeout = "15m" },
+      hub_page = { run = ui("build") },
+      clippy = { run = { "cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings" }, timeout = "20m" },
+      cargo_test = { run = { "cargo", "test", "--workspace", "--locked" }, timeout = "20m" },
+      hub_e2e = { run = ui("hub:e2e"), timeout = "10m" },
     },
   },
 }

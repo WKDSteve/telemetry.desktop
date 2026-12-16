@@ -1,12 +1,14 @@
 <!--
-  The web variant: pick a folder, see its exports by machine, one export's namespaces, one namespace's functions.
-  Everything is computed here from the files read (lib/telemetry); nothing leaves the page.
+  The page of both variants: see the exports of a folder by machine, one export's namespaces, one namespace's functions.
+  The web variant picks the folder (`choose`, `read`); the page of the hub is given `hub`, which follows the archive the
+  hub reads and hands every new state over. Everything is computed here from the files read (lib/telemetry).
 -->
 <script lang="ts">
   import { commitsByNamespace, groupRecords, type ExportGroup } from '../lib/telemetry/archive';
   import { compareRecords, inOrder, parseAliases, sideBySide, type DiffKind, type DiffNote, type DiffRow, type SideBySide } from '../lib/telemetry/compare';
   import { byCalls, summarize, type NamespaceSummary } from '../lib/telemetry/metrics';
   import type { FnRow, NamespaceRecord } from '../lib/telemetry/types';
+  import type { HubFeed, HubRead } from '../hub/feed';
   import type { FolderRead, Pick } from './folder';
   import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtMs, fmtPct, fmtSigned, fmtSource, fmtTime } from './format';
   import SortTable from './SortTable.svelte';
@@ -15,12 +17,20 @@
   import logo from '../../../assets/icons/telemetry-web/telemetry-web-small.svg?url';
 
   interface Props {
-    choose: () => Promise<Pick>;
-    read: (folder: Pick & { kind: 'picked' }) => Promise<FolderRead>;
+    /** The web variant: the folder the person picks. */
+    choose?: () => Promise<Pick>;
+    read?: (folder: Pick & { kind: 'picked' }) => Promise<FolderRead>;
+    /** The page of the hub: the archive it reads, followed. */
+    hub?: HubFeed;
+    /** The mark in the title: the icon of the variant (the web one by default). */
+    mark?: string;
     build: string | null;
   }
 
-  let { choose, read, build }: Props = $props();
+  let { choose, read, hub, mark = logo, build }: Props = $props();
+
+  /** What the hub said last; `null` in the web variant and before its first answer. */
+  let hubState = $state<HubRead | null>(null);
 
   let loaded = $state<FolderRead | null>(null);
   let busy = $state(false);
@@ -34,7 +44,34 @@
   const current = $derived(exports.find((e) => e.dir === exportDir) ?? null);
   const record = $derived(current?.records.find((r) => r.namespace === namespace) ?? null);
 
+  /** A new state of the folder: the export and the namespace that are open stay open while they are still there. */
+  function show(next: FolderRead) {
+    const groups = groupRecords(next.records).flatMap((m) => m.exports);
+    const kept = groups.find((g) => g.dir === exportDir);
+    loaded = next;
+    if (!kept) {
+      exportDir = groups.length > 0 ? groups[groups.length - 1]!.dir : null;
+      namespace = null;
+    } else if (!kept.records.some((r) => r.namespace === namespace)) {
+      namespace = null;
+    }
+  }
+
+  $effect(() => {
+    if (!hub) return;
+    return hub.start(
+      (next) => {
+        hubState = next;
+        error = null;
+        if (next.state === 'ready') show(next.read);
+        else loaded = null;
+      },
+      (message) => (error = message),
+    );
+  });
+
   async function pick() {
+    if (!choose || !read) return;
     error = null;
     const picked = await choose();
     if (picked.kind === 'cancelled') return;
@@ -44,10 +81,8 @@
     }
     busy = true;
     try {
-      loaded = await read(picked);
-      const first = groupRecords(loaded.records).flatMap((m) => m.exports);
-      exportDir = first.length > 0 ? first[first.length - 1]!.dir : null;
-      namespace = null;
+      exportDir = null;
+      show(await read(picked));
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -214,17 +249,37 @@
 </script>
 
 <header>
-  <h1 translate="no"><img src={logo} alt="" width="28" height="28" />telemetry</h1>
+  <h1 translate="no"><img src={mark} alt="" width="28" height="28" />telemetry</h1>
   <p class="lead">Laufzeit-Telemetrie von runtime-analysis.nvim: Rechner, Exporte und Code-Stände nebeneinander.</p>
   <div class="actions">
-    <button type="button" class="primary" onclick={pick} disabled={busy}>{busy ? 'Lese …' : 'Ordner wählen'}</button>
+    {#if !hub}<button type="button" class="primary" onclick={pick} disabled={busy}>{busy ? 'Lese …' : 'Ordner wählen'}</button>{/if}
+    {#if hub}<span class="muted">Archiv des Hubs, aktualisiert sich selbst</span>{/if}
     {#if build}<span class="muted">Build {build}</span>{/if}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </header>
 
 <main>
-  {#if !loaded}
+  {#if !loaded && hub}
+    {#if hubState === null}
+      <p class="hint">Verbinde mit dem Hub …</p>
+    {:else if hubState.state === 'no_session'}
+      <p class="warn" role="alert" data-testid="hub-state">
+        Nicht verbunden. Im Terminal gibt <code>telemetry-desktop open</code> einen Link mit Anmeldung; der Hub-Desktop öffnet
+        die Seite ebenso.
+      </p>
+    {:else if hubState.state === 'no_archive'}
+      <p class="hint" data-testid="hub-state">
+        Kein Archiv eingestellt. Im Terminal <code>telemetry-desktop archive &lt;Ordner&gt;</code> nennt den Ordner der
+        Telemetrie-Exporte (etwa <code>_Telemetry</code> des tasks-vault), danach <code>telemetry-desktop restart</code>.
+      </p>
+    {:else if hubState.state === 'missing'}
+      <p class="warn" data-testid="hub-state">
+        Der Ordner <code>{hubState.folder ?? 'des Archivs'}</code> ist nicht da. Sobald er angelegt ist, liest der Hub ihn
+        von selbst.
+      </p>
+    {/if}
+  {:else if !loaded}
     <p class="hint">
       Wähle einen Ordner mit Telemetrie-Dateien, etwa <code>_Telemetry</code> des tasks-vault, einen Export von
       <code>:RATelemetry export-all</code> oder den Store <code>runtime-analysis.nvim/telemetry</code>. Gelesen wird nur
