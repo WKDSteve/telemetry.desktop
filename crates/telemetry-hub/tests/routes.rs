@@ -47,6 +47,7 @@ async fn hub(archive: Option<&Path>, watch: Option<Timing>) -> Hub {
 const QUICK: Timing = Timing {
     period: Duration::from_millis(200),
     settle: Duration::from_millis(50),
+    presence: Duration::from_millis(50),
 };
 
 fn archive(dir: &Scratch) -> std::path::PathBuf {
@@ -211,6 +212,7 @@ async fn a_rescan_is_accepted_and_finds_what_changed() {
     let slow = Timing {
         period: Duration::from_secs(3600),
         settle: Duration::from_millis(50),
+        presence: Duration::from_secs(3600),
     };
     let hub = hub(Some(&root), Some(slow)).await;
     let mut stream = Stream::open(&hub).await;

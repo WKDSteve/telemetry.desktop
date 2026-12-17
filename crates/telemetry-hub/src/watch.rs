@@ -20,6 +20,9 @@ pub struct Timing {
     pub period: Duration,
     /// After a hint, this long for more hints before the scan: an export writes many files at once.
     pub settle: Duration,
+    /// This often a look whether the archive folder itself is there. The watcher sees what changes in the folder, not
+    /// the folder being moved away, renamed or made again; without the look the page learns it only from the timer.
+    pub presence: Duration,
 }
 
 impl Default for Timing {
@@ -27,6 +30,7 @@ impl Default for Timing {
         Self {
             period: Duration::from_secs(60),
             settle: Duration::from_millis(400),
+            presence: Duration::from_secs(2),
         }
     }
 }
@@ -112,6 +116,11 @@ pub fn spawn(store: Arc<Store>, timing: Timing) -> tokio::task::JoinHandle<()> {
         // The store has just read the folder: the first tick is one period from now, not at once.
         let mut ticker = tokio::time::interval_at(Instant::now() + timing.period, timing.period);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut looks = tokio::time::interval_at(Instant::now() + timing.presence, timing.presence);
+        looks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let present = |s: &Store| s.root().is_some_and(|r| r.is_dir());
+        // Whether the folder was there at the last scan.
+        let mut was_there = present(&store);
         loop {
             // A folder that was not there (or went away and came back) is watched once it is.
             if watcher.is_none()
@@ -148,11 +157,17 @@ pub fn spawn(store: Arc<Store>, timing: Timing) -> tokio::task::JoinHandle<()> {
                     }
                 }
                 _ = ticker.tick() => {}
+                _ = looks.tick() => {
+                    if present(&store) == was_there {
+                        continue;
+                    }
+                }
                 () = store.rescan_asked() => {}
             }
             let s = Arc::clone(&store);
             let _ = tokio::task::spawn_blocking(move || s.refresh()).await;
-            if store.root().is_some_and(|r| !r.is_dir()) {
+            was_there = present(&store);
+            if store.root().is_some() && !was_there {
                 watcher = None;
             }
         }
@@ -168,6 +183,7 @@ mod tests {
         let timing = Timing {
             period: Duration::from_secs(60),
             settle: Duration::from_millis(400),
+            presence: Duration::from_secs(2),
         };
         let mut retry = Retry::new(timing);
         let pauses: Vec<u128> = (0..10).map(|_| retry.failed().as_millis()).collect();
@@ -188,6 +204,7 @@ mod tests {
         let timing = Timing {
             period: Duration::from_secs(60),
             settle: Duration::from_millis(400),
+            presence: Duration::from_secs(2),
         };
         let task = spawn(Arc::clone(&store), timing);
         tokio::time::sleep(Duration::from_secs(30)).await;
@@ -201,6 +218,44 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert_eq!(store.scans(), 2);
+        task.abort();
+    }
+
+    /// Waits (in paused time) for the blocking read on its own thread to reach `n` scans.
+    async fn scans_reach(store: &Store, n: u64) {
+        for _ in 0..200 {
+            if store.scans() >= n {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_archive_folder_that_goes_or_comes_back_is_scanned_before_the_timer() {
+        let dir = crate::scratch::Scratch::new("watch-presence");
+        let root = dir.join("_Telemetry");
+        let away = dir.join("_Telemetry-away");
+        std::fs::create_dir_all(&root).unwrap();
+        let store = Arc::new(Store::new(
+            Some(root.clone()),
+            crate::archive::Limits::default(),
+        ));
+        let task = spawn(Arc::clone(&store), Timing::default());
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(store.scans(), 1, "nothing changed, no scan");
+        std::fs::rename(&root, &away).unwrap();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        scans_reach(&store, 2).await;
+        assert_eq!(store.scans(), 2, "the folder went: scanned within one look");
+        std::fs::rename(&away, &root).unwrap();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        scans_reach(&store, 3).await;
+        assert_eq!(
+            store.scans(),
+            3,
+            "the folder came back: scanned within one look"
+        );
         task.abort();
     }
 

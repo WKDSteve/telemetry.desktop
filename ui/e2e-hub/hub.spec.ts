@@ -1,8 +1,9 @@
 // The page of the hub, served by the real program: it pairs with the link, shows the archive the hub reads, follows a
-// change of the folder without a reload, keeps its session over a reload, and asks nothing of any other origin.
+// change of the folder without a reload, keeps its session over a reload, says when no archive is set or the folder
+// went, and asks nothing of any other origin.
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ const exe = join(repo, 'target', 'debug', process.platform === 'win32' ? 'teleme
 let root = '';
 let archive = '';
 let hub: HubTarget;
-let child: ChildProcess | null = null;
+const children: ChildProcess[] = [];
 
 function write(rel: string, text: string): void {
   const path = join(archive, ...rel.split('/'));
@@ -31,40 +32,48 @@ test.beforeAll(async () => {
   archive = join(root, '_Telemetry');
   write('PC/16112026/demo.nvim.md', MARKDOWN_OLD);
   write('PC/2026-12-10/demo.nvim.json', exportJson('demo.nvim', 'DESKTOP', { commit: 'aaa1111bbbb' }));
+  hub = await startHub('config', archive);
+});
+
+test.afterAll(async () => {
+  for (const child of children) await stopChild(child);
+  if (root) await removeTree(root);
+});
+
+/** A hub of its own config folder below `root`; `folder` is the archive it is given, `null` none at all. */
+async function startHub(config: string, folder: string | null): Promise<HubTarget> {
   const port = await freePort();
-  const config = join(root, 'config');
-  hub = {
+  const target: HubTarget = {
     exe,
     origin: `http://127.0.0.1:${port}`,
-    env: (dir) => ({
-      ...process.env,
-      TELEMETRY_DESKTOP_CONFIG_DIR: dir,
-      TELEMETRY_DESKTOP_ARCHIVE: archive,
-      TELEMETRY_DESKTOP_PORT: String(port),
-      TELEMETRY_DESKTOP_NO_LAUNCH: '1',
-    }),
+    env: (dir) => {
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        TELEMETRY_DESKTOP_CONFIG_DIR: dir,
+        TELEMETRY_DESKTOP_PORT: String(port),
+        TELEMETRY_DESKTOP_NO_LAUNCH: '1',
+      };
+      if (folder === null) delete env['TELEMETRY_DESKTOP_ARCHIVE'];
+      else env['TELEMETRY_DESKTOP_ARCHIVE'] = folder;
+      return env;
+    },
   };
-  child = spawn(exe, ['serve'], { env: hub.env(config), stdio: 'ignore' });
+  children.push(spawn(exe, ['serve'], { env: target.env(join(root, config)), stdio: 'ignore' }));
   const until = Date.now() + 15_000;
   for (;;) {
     try {
-      if ((await fetch(`${hub.origin}/api/telemetry/hello`)).ok) break;
+      if ((await fetch(`${target.origin}/api/telemetry/hello`)).ok) return target;
     } catch {
       // not up yet
     }
     if (Date.now() > until) throw new Error('the hub did not come up');
     await new Promise((r) => setTimeout(r, 100));
   }
-});
-
-test.afterAll(async () => {
-  if (child) await stopChild(child);
-  if (root) await removeTree(root);
-});
+}
 
 /** Nothing but the hub's own origin, no violation of its policy, no error of the page. */
-async function clean(page: Page, seen: { requests: string[]; errors: string[] }): Promise<void> {
-  expect(seen.requests.filter((r) => !r.split(' ')[1]!.startsWith(`${hub.origin}/`))).toEqual([]);
+async function clean(page: Page, seen: { requests: string[]; errors: string[] }, target: HubTarget = hub): Promise<void> {
+  expect(seen.requests.filter((r) => !r.split(' ')[1]!.startsWith(`${target.origin}/`))).toEqual([]);
   expect(seen.errors).toEqual([]);
   expect(await violations(page)).toEqual([]);
 }
@@ -99,4 +108,32 @@ test('without a link the page says how to get one, and the hub gives it nothing'
   await expect(page.getByTestId('hub-state')).toContainText('Nicht verbunden');
   await expect(page.getByTestId('summary')).toHaveCount(0);
   await clean(page, seen);
+});
+
+test('a hub without an archive says how to name one', async ({ page }) => {
+  const bare = await startHub('config-bare', null);
+  const seen = await watchPage(page, { pageUrl: `${bare.origin}/` });
+  await page.goto(pairingLink(join(root, 'config-bare'), bare));
+  await expect(page.getByText('Kein Archiv eingestellt.')).toBeVisible();
+  await expect(page.getByText('telemetry-desktop archive <Ordner>')).toBeVisible();
+  await expect(page.getByTestId('summary')).toHaveCount(0);
+  await clean(page, seen, bare);
+});
+
+test('an archive folder that goes is said, and read again once it is back', async ({ page }) => {
+  const dir = join(root, 'Moving');
+  mkdirSync(join(dir, 'PC', '2026-12-10'), { recursive: true });
+  writeFileSync(join(dir, 'PC', '2026-12-10', 'demo.nvim.json'), exportJson('demo.nvim', 'DESKTOP', { commit: 'aaa1111bbbb' }));
+  const moving = await startHub('config-moving', dir);
+  const seen = await watchPage(page, { pageUrl: `${moving.origin}/` });
+  await page.goto(pairingLink(join(root, 'config-moving'), moving));
+  await expect(page.getByTestId('summary')).toContainText('1 Rechner, 1 Export');
+
+  renameSync(dir, `${dir}-away`);
+  await expect(page.getByText('ist nicht da')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('summary')).toHaveCount(0);
+
+  renameSync(`${dir}-away`, dir);
+  await expect(page.getByTestId('summary')).toContainText('1 Rechner, 1 Export', { timeout: 15_000 });
+  await clean(page, seen, moving);
 });
