@@ -33,6 +33,22 @@ export function exportJson(namespace: string, host: string, info: Record<string,
   return JSON.stringify({ namespace, exported_at: T_EXPORT, host, data: aggregate({ info }) });
 }
 
+/** An export with the fields of `runtime-telemetry-export/1`: one wrapped function was never called. */
+export function exportJsonWithSchema(namespace: string, host: string): string {
+  return JSON.stringify({
+    schema: 'runtime-telemetry-export/1',
+    namespace,
+    exported_at: T_EXPORT,
+    host,
+    wrapped: ['core.cold', 'core.parse', 'core.render', 'ui.close', 'ui.open'],
+    startup: [
+      { root: 'demo', self_ms: 1.5 },
+      { root: 'demo_extra', self_ms: 0.5 },
+    ],
+    data: aggregate({ info: [] }),
+  });
+}
+
 export function storeJson(): string {
   return JSON.stringify({ saved_at: T_EXPORT - 3600, data: aggregate() });
 }

@@ -69,7 +69,7 @@ Pick a folder that holds telemetry files, at any depth. It takes four kinds of f
 
 | File | Where it comes from |
 |---|---|
-| `<namespace>.json` with `{ namespace, exported_at, host, data }` | `:RATelemetry export-all <folder>`, beside each Markdown report |
+| `<namespace>.json` with `{ namespace, exported_at, host, data }` (newer exports add `schema`, `wrapped`, `startup`) | `:RATelemetry export-all <folder>`, beside each Markdown report |
 | `<namespace>.json` with `{ saved_at, data }` | the plugin's own store, `stdpath('state')/runtime-analysis.nvim/telemetry/` |
 | `<namespace>-YYYYMMDD-HHMMSS.json` | the backups `:RATelemetrySetupAll` makes before a reset |
 | `<namespace>.md` starting with `# <namespace> — telemetry` | `:RATelemetry export-all`, older exports |
@@ -77,6 +77,15 @@ Pick a folder that holds telemetry files, at any depth. It takes four kinds of f
 Each folder is one export. The machine is the `host` the files name, or else the folder above the export, so a layout
 like `<archive>/<machine>/<date>/<namespace>.json` is read as it is meant. Markdown has no per-day figures and rounds
 the mean; the page says so above every export it read from Markdown.
+
+## Never called, and startup cost
+
+An export of a session that ran a plugin names the functions it had wrapped (`wrapped`) and, when
+`telemetry.startup.autostart()` ran, the load time of its module roots (`startup`). The namespace table shows the wrapped
+functions never called, that load time and the calls per millisecond of it, and below the functions of a namespace the
+ones never called are listed. Where a file has no such fields (the store, older exports, Markdown) the page says
+„unbekannt“, never 0. A function that is missing from `wrapped` was not necessarily absent: a module first required
+after wrapping is not in it.
 
 ## Comparing
 

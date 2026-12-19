@@ -56,6 +56,12 @@ export interface FnRow {
   outliers: number | null;
 }
 
+/** A module root of a namespace and the time it took to load at startup (`startup` of an export). */
+export interface StartupRoot {
+  root: string;
+  self_ms: number;
+}
+
 /** One namespace of one file. */
 export interface NamespaceRecord {
   namespace: string;
@@ -70,6 +76,10 @@ export interface NamespaceRecord {
   sessions: number | null;
   /** Wrapped functions, only where the source says (the Markdown head); else null. */
   wrapped: number | null;
+  /** The wrapped function keys, called or not (an export of a session that ran the plugin); null: unknown. */
+  wrapped_keys: string[] | null;
+  /** Startup cost of the namespace's module roots; null: not measured or unknown. */
+  startup: StartupRoot[] | null;
   info: Record<string, string>;
   /** Number of day buckets, null for Markdown. */
   day_count: number | null;

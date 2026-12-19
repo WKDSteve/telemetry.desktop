@@ -52,9 +52,25 @@ export interface NamespaceSummary {
   outliers: number | null;
   /** The function with the most calls. */
   busiest: FnRow | null;
+  /** Wrapped functions without a single call; null when the source does not say which functions are wrapped. */
+  never_called: number | null;
+  /** Load time of the namespace's module roots at startup, summed; null when not measured. */
+  startup_ms: number | null;
+  /** Calls per ms of startup, the figure of `cost_vs_use.lua`; null without a positive startup time. */
+  calls_per_ms: number | null;
   /** `info.commit`, `info.branch` (or `version`), null when the source has none. */
   commit: string | null;
   branch: string | null;
+}
+
+/**
+ * The wrapped functions that were never called, sorted; null when the source has no `wrapped` list, which is not the
+ * same as none.
+ */
+export function neverCalled(record: NamespaceRecord): string[] | null {
+  if (record.wrapped_keys === null) return null;
+  const called = new Set(record.functions.filter((fn) => fn.calls > 0).map((fn) => fn.key));
+  return record.wrapped_keys.filter((key) => !called.has(key));
 }
 
 export function summarize(record: NamespaceRecord): NamespaceSummary {
@@ -73,7 +89,12 @@ export function summarize(record: NamespaceRecord): NamespaceSummary {
     if (busiest === null || fn.calls > busiest.calls) busiest = fn;
   }
   const info = record.info;
+  const never = neverCalled(record);
+  const startup = record.startup ? record.startup.reduce((sum, r) => sum + r.self_ms, 0) : null;
   return {
+    never_called: never ? never.length : null,
+    startup_ms: startup,
+    calls_per_ms: startup !== null && startup > 0 ? calls / startup : null,
     calls,
     errors,
     functions: record.functions.length,

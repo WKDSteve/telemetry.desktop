@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { aggregate, exportJson, MARKDOWN_NEW, MARKDOWN_OLD, storeJson, T_EXPORT, T_STARTED } from './fixtures';
+import { aggregate, exportJson, exportJsonWithSchema, MARKDOWN_NEW, MARKDOWN_OLD, storeJson, T_EXPORT, T_STARTED } from './fixtures';
 import { readNumber } from './markdown';
-import { fnRow, medianBucket, summarize } from './metrics';
+import { fnRow, medianBucket, neverCalled, summarize } from './metrics';
 import { readFile, readInfo, wanted } from './read';
 import type { FnStats, NamespaceRecord, ReadResult } from './types';
 
@@ -115,6 +115,30 @@ describe('metrics like report.lua', () => {
     const s = summarize(rec(readFile('x/demo.json', exportJson('demo', 'H', { commit: 'c0ffee1' }))));
     expect(s).toMatchObject({ calls: 158, errors: 2, functions: 4, timed_functions: 3, max_ms: 1500, outliers: 1, commit: 'c0ffee1', branch: null });
     expect(s.busiest?.key).toBe('core.parse');
+  });
+});
+
+describe('wrapped and startup of runtime-telemetry-export/1', () => {
+  it('knows the functions never called and the startup cost', () => {
+    const r = rec(readFile('x/demo.json', exportJsonWithSchema('demo', 'H')));
+    expect(r.wrapped).toBe(5);
+    expect(neverCalled(r)).toEqual(['core.cold']);
+    expect(summarize(r)).toMatchObject({ never_called: 1, startup_ms: 2, calls_per_ms: 79 });
+  });
+
+  it('says unknown, never 0, for an export without the fields', () => {
+    const r = rec(readFile('x/demo.json', exportJson('demo', 'H')));
+    expect(r.wrapped_keys).toBeNull();
+    expect(neverCalled(r)).toBeNull();
+    expect(summarize(r)).toMatchObject({ never_called: null, startup_ms: null, calls_per_ms: null });
+  });
+
+  it('keeps an empty wrapped list apart from a missing one, and reads a broken one as unknown', () => {
+    const doc = (extra: Record<string, unknown>) => JSON.stringify({ namespace: 'demo', host: 'H', data: aggregate(), ...extra });
+    expect(rec(readFile('x/demo.json', doc({ wrapped: [] }))).wrapped).toBe(0);
+    expect(rec(readFile('x/demo.json', doc({ wrapped: ['a', 1] }))).wrapped_keys).toBeNull();
+    expect(rec(readFile('x/demo.json', doc({ wrapped: {} }))).wrapped_keys).toBeNull();
+    expect(rec(readFile('x/demo.json', doc({ startup: [{ root: 'demo' }, { root: '', self_ms: 1 }] }))).startup).toBeNull();
   });
 });
 

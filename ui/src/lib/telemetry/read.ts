@@ -13,7 +13,7 @@
 
 import { parseMarkdown } from './markdown';
 import { fnRow } from './metrics';
-import type { Data, FnStats, NamespaceRecord, ReadResult, SourceKind, Timing } from './types';
+import type { Data, FnStats, NamespaceRecord, ReadResult, SourceKind, StartupRoot, Timing } from './types';
 
 /** Files above this size are skipped: a namespace's aggregate is a few hundred KB at most. */
 export const MAX_FILE_BYTES = 16 * 1024 * 1024;
@@ -66,6 +66,28 @@ function readTiming(value: unknown): Timing | undefined {
   return timing;
 }
 
+/**
+ * `wrapped` of an export envelope: the keys, or null when the file does not say. A list with anything but strings is
+ * not one: it is read as unknown rather than as shorter than it is.
+ */
+export function readWrapped(value: unknown): string[] | null {
+  if (!Array.isArray(value) || !value.every((key) => typeof key === 'string')) return null;
+  return [...new Set(value as string[])].sort();
+}
+
+/** `startup` of an export envelope: module roots with their load time, or null when the file has none. */
+export function readStartup(value: unknown): StartupRoot[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: StartupRoot[] = [];
+  for (const entry of value) {
+    if (!isObject(entry)) continue;
+    const root = entry['root'];
+    const selfMs = finite(entry['self_ms']);
+    if (typeof root === 'string' && root !== '' && selfMs !== undefined && selfMs >= 0) out.push({ root, self_ms: selfMs });
+  }
+  return out.length > 0 ? out : null;
+}
+
 /** The aggregate, or a reason it is not one. Entries without a number of calls are left out. */
 export function readData(value: unknown): Data | string {
   if (!isObject(value)) return 'data is not an object';
@@ -109,6 +131,7 @@ function record(
   host: string | null,
   writtenAt: number | null,
   data: Data,
+  envelope: { wrapped_keys: string[] | null; startup: StartupRoot[] | null } = { wrapped_keys: null, startup: null },
 ): NamespaceRecord {
   return {
     namespace,
@@ -118,7 +141,9 @@ function record(
     written_at: writtenAt,
     started_at: data.started_at ?? null,
     sessions: data.sessions ?? null,
-    wrapped: null,
+    wrapped: envelope.wrapped_keys ? envelope.wrapped_keys.length : null,
+    wrapped_keys: envelope.wrapped_keys,
+    startup: envelope.startup,
     info: data.info,
     day_count: data.days ? Object.keys(data.days).length : 0,
     functions: Object.entries(data.functions).map(([key, stats]) => fnRow(key, stats)),
@@ -151,7 +176,8 @@ function readJson(path: string, text: string): ReadResult {
   }
   if (typeof doc['namespace'] === 'string' && doc['namespace'] !== '') {
     const host = typeof doc['host'] === 'string' && doc['host'] !== '' ? doc['host'] : null;
-    return { kind: 'record', record: record(path, doc['namespace'], 'export', host, finite(doc['exported_at']) ?? null, data) };
+    const envelope = { wrapped_keys: readWrapped(doc['wrapped']), startup: readStartup(doc['startup']) };
+    return { kind: 'record', record: record(path, doc['namespace'], 'export', host, finite(doc['exported_at']) ?? null, data, envelope) };
   }
   const stem = baseName(path).replace(/\.json$/i, '');
   const backup = BACKUP_NAME.exec(stem);

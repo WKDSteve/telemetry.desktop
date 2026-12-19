@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { violations, watchPage, type Watch } from 'appkit-web/e2e';
-import { exportJson, MARKDOWN_NEW, MARKDOWN_OLD, storeJson } from '../src/lib/telemetry/fixtures';
+import { exportJson, exportJsonWithSchema, MARKDOWN_NEW, MARKDOWN_OLD, storeJson } from '../src/lib/telemetry/fixtures';
 
 const FILE = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist-web', 'telemetry.html');
 
@@ -171,6 +171,29 @@ test('an export shows its namespaces, mixed code states and a namespace its func
   await expect(fns.getByRole('columnheader', { name: 'Funktion' })).toHaveAttribute('aria-sort', 'ascending');
   await expect(fns.getByRole('rowheader').first()).toHaveText('core.parse');
   await expect(page.getByRole('status').filter({ hasText: 'Sortiert nach Funktion' })).toHaveCount(1);
+  await clean(page, seen);
+});
+
+test('never called functions and startup cost, and unknown where the export does not say', async ({ page }) => {
+  const seen = await watchPage(page, { pageUrl: pageUrl() });
+  await fakePicker(page, { ...ARCHIVE, 'PC/2026-12-20/demo.nvim.json': exportJsonWithSchema('demo.nvim', 'DESKTOP') }, '_Telemetry');
+  await page.goto(pageUrl());
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+
+  await page.getByRole('button', { name: '_Telemetry/PC/2026-12-20' }).click();
+  const row = page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-20' }).getByRole('row', { name: /demo\.nvim/ });
+  await expect(row).toContainText('2,00 ms');
+  await row.getByRole('button', { name: 'demo.nvim' }).click();
+  const never = page.getByTestId('never');
+  await expect(never).toContainText('1 von 5 gewrappten Funktionen nie aufgerufen');
+  await never.getByText('1 von 5').click();
+  await expect(never.getByRole('listitem')).toHaveText(['core.cold']);
+
+  await page.getByRole('button', { name: '_Telemetry/PC/2026-12-10' }).click();
+  const old = page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-10' });
+  await expect(old.getByRole('row', { name: /demo\.nvim/ })).toContainText('unbekannt');
+  await old.getByRole('button', { name: 'demo.nvim' }).click();
+  await expect(page.getByTestId('never')).toContainText('unbekannt');
   await clean(page, seen);
 });
 

@@ -132,6 +132,8 @@ export function parseMarkdown(text: string): Parsed | string | null {
     started_at: started,
     sessions,
     wrapped,
+    wrapped_keys: null,
+    startup: null,
     info,
     day_count: null,
     functions,

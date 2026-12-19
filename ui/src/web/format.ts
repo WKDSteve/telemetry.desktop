@@ -23,6 +23,11 @@ export function fmtMs(n: number | null | undefined): string {
   return n === null || n === undefined ? DASH : `${ms2.format(n)} ms`;
 }
 
+/** A measured figure, or "unbekannt" where the source cannot say: never to be read as 0. */
+export function fmtKnown(n: number | null | undefined, write: (n: number) => string): string {
+  return n === null || n === undefined ? 'unbekannt' : write(n);
+}
+
 export function fmtBucket(i: number | null | undefined): string {
   return i === null || i === undefined ? DASH : (BUCKET_LABELS[i] ?? DASH);
 }

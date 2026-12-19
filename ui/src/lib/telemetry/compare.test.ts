@@ -16,6 +16,8 @@ function rec(fns: Record<string, FnStats>, over: Partial<NamespaceRecord> = {}):
     started_at: 10,
     sessions: 1,
     wrapped: null,
+    wrapped_keys: null,
+    startup: null,
     info: { commit: 'abc1234' },
     day_count: 0,
     functions: Object.entries(fns).map(([k, s]) => fnRow(k, s)),

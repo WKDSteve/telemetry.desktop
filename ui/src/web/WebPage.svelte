@@ -6,12 +6,12 @@
 <script lang="ts">
   import { commitsByNamespace, groupRecords, type ExportGroup } from '../lib/telemetry/archive';
   import { compareRecords, inOrder, parseAliases, sideBySide, type DiffKind, type DiffNote, type DiffRow, type SideBySide } from '../lib/telemetry/compare';
-  import { byCalls, summarize, type NamespaceSummary } from '../lib/telemetry/metrics';
+  import { byCalls, neverCalled, summarize, type NamespaceSummary } from '../lib/telemetry/metrics';
   import type { FnRow, NamespaceRecord } from '../lib/telemetry/types';
   import type { HubFeed, HubRead } from '../hub/feed';
   import type { FolderRead, Pick } from './folder';
   import type { RecentList, RecentView } from './recent';
-  import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtMs, fmtPct, fmtSigned, fmtSource, fmtTime } from './format';
+  import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtKnown, fmtMs, fmtPct, fmtSigned, fmtSource, fmtTime } from './format';
   import SortTable from './SortTable.svelte';
   import type { Column } from './table';
   // The mark of the page, from assets/icons of this repository (rule APP-11); a data: URL in the single file.
@@ -196,7 +196,10 @@
     { id: 'calls', label: 'Aufrufe', type: 'number', value: (r) => r.s.calls, show: (r) => fmtInt(r.s.calls) },
     { id: 'errors', label: 'Fehler', type: 'number', value: (r) => r.s.errors, show: (r) => fmtInt(r.s.errors), mark: (r) => (r.s.errors > 0 ? 'bad' : undefined) },
     { id: 'fns', label: 'Funktionen', type: 'number', value: (r) => r.s.functions, show: (r) => fmtInt(r.s.functions) },
-    { id: 'wrapped', label: 'Gewrappt', type: 'number', value: (r) => r.record.wrapped, show: (r) => fmtInt(r.record.wrapped), title: () => 'Nur im Markdown-Kopf; die JSON-Daten kennen die gewrappten Funktionen noch nicht' },
+    { id: 'wrapped', label: 'Gewrappt', type: 'number', value: (r) => r.record.wrapped, show: (r) => fmtInt(r.record.wrapped), title: () => 'Aus dem Markdown-Kopf oder aus wrapped eines Exports' },
+    { id: 'never', label: 'Nie aufgerufen', type: 'number', value: (r) => r.s.never_called, show: (r) => fmtKnown(r.s.never_called, fmtInt), title: (r) => (r.s.never_called === null ? 'Nur ein Export aus einer Sitzung, in der das Plugin lief, nennt die gewrappten Funktionen' : undefined), mark: (r) => (r.s.never_called === null ? 'muted' : undefined) },
+    { id: 'start', label: 'Start', type: 'number', value: (r) => r.s.startup_ms, show: (r) => fmtKnown(r.s.startup_ms, fmtMs), title: (r) => (r.record.startup ? r.record.startup.map((e) => `${e.root}: ${fmtMs(e.self_ms)}`).join(', ') : 'Nur mit telemetry.startup.autostart() in der Sitzung des Exports'), mark: (r) => (r.s.startup_ms === null ? 'muted' : undefined) },
+    { id: 'perms', label: 'Aufrufe je ms Start', type: 'number', value: (r) => r.s.calls_per_ms, show: (r) => fmtKnown(r.s.calls_per_ms, (n) => fmtInt(n)), mark: (r) => (r.s.calls_per_ms === null ? 'muted' : undefined) },
     { id: 'max', label: 'Max', type: 'number', value: (r) => r.s.max_ms, show: (r) => fmtMs(r.s.max_ms) },
     { id: 'out', label: '≥ 1 s', type: 'number', value: (r) => r.s.outliers, show: (r) => fmtInt(r.s.outliers), mark: (r) => ((r.s.outliers ?? 0) > 0 ? 'warn' : undefined) },
     { id: 'sessions', label: 'Sitzungen', type: 'number', value: (r) => r.record.sessions, show: (r) => fmtInt(r.record.sessions) },
@@ -223,6 +226,7 @@
   ];
 
   const fnRows = $derived(record ? byCalls(record.functions) : []);
+  const never = $derived(record ? neverCalled(record) : null);
 
   // --- Two states of the namespace against each other ---------------------------------------------------------------
 
@@ -413,6 +417,21 @@
         {#key record.path}
           <SortTable caption="Funktionen von {record.namespace}" columns={fnColumns} rows={fnRows} rowKey={(f) => f.key} initial={{ id: 'calls', direction: 'descending' }} />
         {/key}
+
+        {#if never === null}
+          <p class="hint" data-testid="never">Nie aufgerufene Funktionen: unbekannt. Die Quelle nennt die gewrappten Funktionen nicht (nur ein Export aus einer Sitzung, in der das Plugin lief).</p>
+        {:else if never.length === 0}
+          <p class="hint" data-testid="never">Jede der {fmtInt(record.wrapped)} gewrappten Funktionen wurde aufgerufen.</p>
+        {:else}
+          {#key record.path}
+            <details class="never" data-testid="never">
+              <summary>{fmtInt(never.length)} von {fmtInt(record.wrapped)} gewrappten Funktionen nie aufgerufen</summary>
+              <ul>
+                {#each never as key (key)}<li><code>{key}</code></li>{/each}
+              </ul>
+            </details>
+          {/key}
+        {/if}
       </section>
 
       <section aria-labelledby="h-cmp">
@@ -585,8 +604,14 @@
   .warn {
     color: var(--warn);
   }
-  .skipped {
+  .skipped,
+  .never {
     margin-block: 0.5rem;
+  }
+  .never ul {
+    columns: 22rem;
+    padding-inline-start: 1.25rem;
+    overflow-wrap: anywhere;
   }
   .field {
     display: flex;
