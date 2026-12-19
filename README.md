@@ -74,8 +74,10 @@ Pick a folder that holds telemetry files, at any depth. It takes four kinds of f
 | `<namespace>-YYYYMMDD-HHMMSS.json` | the backups `:RATelemetrySetupAll` makes before a reset |
 | `<namespace>.md` starting with `# <namespace> — telemetry` | `:RATelemetry export-all`, older exports |
 
-Each folder is one export. The machine is the `host` the files name, or else the folder above the export, so a layout
-like `<archive>/<machine>/<date>/<namespace>.json` is read as it is meant. Markdown has no per-day figures and rounds
+Each folder is one export; a `raw/` folder below a JSON export is the plugin's store copied beside it and counts as part
+of it. The machine is the `host` the files name, or else the folder above the export, so a layout like
+`<archive>/<machine>/<date>/<namespace>.json` is read as it is meant. Where the two differ only in case, the folder's
+spelling is shown; two different names stay two machines until you pair them (below, „All machines“). Markdown has no per-day figures and rounds
 the mean; the page says so above every export it read from Markdown.
 
 ## Never called, and startup cost
@@ -105,6 +107,7 @@ pnpm install --frozen-lockfile
 pnpm check && pnpm test
 pnpm web:build          # writes ui/dist-web/telemetry.html and SHA256SUMS
 pnpm web:e2e            # opens the file in the system's Chrome: no request, no policy violation
+pnpm archive:e2e        # optional, local: the file against your own archive ($TELEMETRY_ARCHIVE_DIR)
 pnpm build              # the page of the hub, ui/dist (the program embeds it)
 cd ..
 cargo clippy --workspace --all-targets --locked -- -D warnings

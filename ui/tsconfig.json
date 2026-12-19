@@ -24,6 +24,7 @@
     "src/**/*.ts",
     "src/**/*.svelte",
     "e2e-web/**/*.ts",
-    "e2e-hub/**/*.ts"
+    "e2e-hub/**/*.ts",
+    "e2e-archive/**/*.ts"
   ]
 }

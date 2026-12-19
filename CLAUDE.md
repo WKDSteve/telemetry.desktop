@@ -33,6 +33,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --w
 cd ui && pnpm hub:e2e
 ```
 
+- Vor einer Änderung am Leser oder an der Gruppierung: `cd ui && pnpm web:build && pnpm archive:e2e` gegen das echte
+  Archiv (`$TELEMETRY_ARCHIVE_DIR`, Vorgabe `$REPOS_DIR/tasks-vault/_Telemetry`) und den Store; nur lokal, nie in der
+  gehosteten CI. Die Erwartungen stehen im Nachschlagewerk `telemetrie-archiv.md` des tasks-vault, nicht im Repo.
 - Je Commit `testing ci commit <sha> --quick --profile=quick --no-wsl` (Profile in `.testing.lua`), nie im Arbeitsbaum;
   `--no-wsl`, weil node und pnpm nur unter Windows liegen.
 - Landen über die gehostete CI (öffentlich, `CI-05`): `testing ci land` statt `git push`; `main` rückt erst nach

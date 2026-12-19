@@ -71,6 +71,25 @@ describe('groupRecords', () => {
     expect(ws.exports[1]!.sources).toEqual(['backup']);
   });
 
+  it('folds a raw store copy into the export beside it, without counting it twice', () => {
+    const [ohana, ...rest] = groupRecords(
+      records({
+        'T/OHANA/2026-12-19/demo.nvim.json': exportJson('demo.nvim', 'ohana'),
+        'T/OHANA/2026-12-19/raw/demo.nvim.json': storeJson(),
+        'T/OHANA/2026-12-19/raw/only-raw.json': storeJson(),
+      }),
+    );
+    expect(rest).toEqual([]);
+    expect(ohana!.host).toBe('OHANA');
+    expect(ohana!.exports.map((e) => e.name)).toEqual(['2026-12-19']);
+    expect(ohana!.exports[0]!.records.map((r) => `${r.namespace}:${r.source}`)).toEqual(['demo.nvim:export', 'only-raw:store']);
+  });
+
+  it('leaves a raw folder alone that has no export above it', () => {
+    const groups = groupRecords(records({ 'T/x/raw/demo.nvim.json': storeJson() }));
+    expect(groups.flatMap((m) => m.exports).map((e) => e.name)).toEqual(['raw']);
+  });
+
   it('finds a namespace measured on two code states', () => {
     const commits = commitsByNamespace(machines);
     expect(commits.get('demo.nvim')).toEqual(['aaa1111', 'bbb2222']);

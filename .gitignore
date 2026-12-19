@@ -9,3 +9,4 @@ ui/playwright-report/
 Thumbs.db
 ui/test-results-hub/
 target/
+ui/test-results-archive/

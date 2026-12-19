@@ -1,11 +1,13 @@
 // Groups the namespace records of a folder into exports, and the exports by machine.
 //
 // An export is the folder a file lies in (`_Telemetry/PC/16112026/` holds one export of PC). A backup folder
-// (`Backups/`) is an export of its own, beside the one it lies in. The machine is the export's `host` when its files
-// name one (the JSON export), else the folder above the export (`_Telemetry/<machine>/<export>/`), as the archive of
-// the tasks-vault is laid out; with nothing above it, it is unknown. The moment of an export is the latest time its
-// files were written; Markdown carries none, so the folder's name is read as a date (`YYYY-MM-DD`, or the eight digits
-// of the older folders, DDMMYYYY on PC and MMDDYYYY on the Workstation, told apart where the digits allow it).
+// (`Backups/`) is an export of its own, beside the one it lies in; a `raw/` folder below a JSON export is the store
+// copied 1:1 next to it and belongs to that export. The machine is the export's `host` when its files name one (the JSON
+// export), else the folder above the export (`_Telemetry/<machine>/<export>/`), as the archive of the tasks-vault is
+// laid out; with nothing above it, it is unknown. A folder name that differs from `host` only in case (`OHANA`, `ohana`)
+// is used as written there. The moment of an export is the latest time its files were written;
+// Markdown carries none, so the folder's name is read as a date (`YYYY-MM-DD`, or the eight digits of the older
+// folders, DDMMYYYY on PC and MMDDYYYY on the Workstation, told apart where the digits allow it).
 
 import type { NamespaceRecord, SourceKind } from './types';
 
@@ -89,11 +91,8 @@ function mostCommon(values: string[]): string | null {
   return best;
 }
 
-/**
- * The exports of a folder, by machine. A namespace that is in an export twice (its `.json` beside its `.md`) is kept
- * once: the JSON, which has what the Markdown rounds or leaves out.
- */
-export function groupRecords(records: readonly NamespaceRecord[]): MachineGroup[] {
+/** Folders below an export: its files by directory, with a `raw/` store copy folded into the export above it. */
+function byExport(records: readonly NamespaceRecord[]): Map<string, NamespaceRecord[]> {
   const byDir = new Map<string, NamespaceRecord[]>();
   for (const r of records) {
     const dir = dirOf(r.path);
@@ -101,6 +100,23 @@ export function groupRecords(records: readonly NamespaceRecord[]): MachineGroup[
     if (list) list.push(r);
     else byDir.set(dir, [r]);
   }
+  for (const [dir, list] of [...byDir]) {
+    if (lastSegment(dir).toLowerCase() !== 'raw') continue;
+    const above = byDir.get(dirOf(dir));
+    if (!above?.some((r) => r.source === 'export')) continue;
+    const have = new Set(above.map((r) => r.namespace));
+    above.push(...list.filter((r) => !have.has(r.namespace)));
+    byDir.delete(dir);
+  }
+  return byDir;
+}
+
+/**
+ * The exports of a folder, by machine. A namespace that is in an export twice (its `.json` beside its `.md`) is kept
+ * once: the JSON, which has what the Markdown rounds or leaves out.
+ */
+export function groupRecords(records: readonly NamespaceRecord[]): MachineGroup[] {
+  const byDir = byExport(records);
 
   const exports: ExportGroup[] = [];
   for (const [dir, list] of byDir) {
@@ -113,8 +129,10 @@ export function groupRecords(records: readonly NamespaceRecord[]): MachineGroup[
 
     const fileHost = mostCommon(recs.map((r) => r.host).filter((h): h is string => h !== null));
     const pathHost = hostFromPath(dir);
-    const host = fileHost ?? pathHost ?? UNKNOWN_HOST;
-    const hostFrom = fileHost ? 'file' : pathHost ? 'path' : 'unknown';
+    // The same name in another case (`ohana` in the files, `OHANA` in the layout) is one machine: the folder's spelling.
+    const folderWins = pathHost !== null && fileHost !== null && fileHost.toLowerCase() === pathHost.toLowerCase();
+    const host = (folderWins ? pathHost : (fileHost ?? pathHost)) ?? UNKNOWN_HOST;
+    const hostFrom = folderWins ? 'path' : fileHost ? 'file' : pathHost ? 'path' : 'unknown';
 
     const written = recs.map((r) => r.written_at).filter((t): t is number => t !== null);
     let at: number | null = null;
