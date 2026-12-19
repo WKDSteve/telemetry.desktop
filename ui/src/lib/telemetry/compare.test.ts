@@ -104,13 +104,13 @@ describe('compareRecords', () => {
 
 describe('machines side by side', () => {
   it('reads aliases and reports what is no pair', () => {
-    const { aliases, bad } = parseAliases('PC = STEVESPC,\n laptop=OHANA, nonsense , a=b=c');
+    const { aliases, bad } = parseAliases('PC = DESKTOP,\n laptop=SERVER, nonsense , a=b=c');
     expect([...aliases]).toEqual([
-      ['PC', 'STEVESPC'],
-      ['LAPTOP', 'OHANA'],
+      ['PC', 'DESKTOP'],
+      ['LAPTOP', 'SERVER'],
     ]);
     expect(bad).toEqual(['nonsense', 'a=b=c']);
-    expect(canonicalHost('pc', aliases)).toBe('STEVESPC');
+    expect(canonicalHost('pc', aliases)).toBe('DESKTOP');
     expect(canonicalHost('OTHER', aliases)).toBe('OTHER');
     // A loop ends instead of hanging.
     expect(canonicalHost('X', parseAliases('X = Y, Y = X').aliases)).toBe('X');
@@ -121,15 +121,15 @@ describe('machines side by side', () => {
       JSON.stringify({ namespace: 'demo.nvim', exported_at: at, host, data: { started_at: 1, functions: { f: { calls } }, info: [] } });
     const records = [
       read('t/PC/old/demo.nvim.json', json('PC', 100, 1)),
-      read('t/PC/new/demo.nvim.json', json('STEVESPC', 300, 3)),
-      read('t/OHANA/x/demo.nvim.json', json('OHANA', 200, 2)),
-      read('t/OHANA/x/other.nvim.json', JSON.stringify({ namespace: 'other.nvim', exported_at: 200, host: 'OHANA', data: { functions: { g: { calls: 9 } }, info: [] } })),
+      read('t/PC/new/demo.nvim.json', json('DESKTOP', 300, 3)),
+      read('t/SERVER/x/demo.nvim.json', json('SERVER', 200, 2)),
+      read('t/SERVER/x/other.nvim.json', JSON.stringify({ namespace: 'other.nvim', exported_at: 200, host: 'SERVER', data: { functions: { g: { calls: 9 } }, info: [] } })),
     ];
     const machines = groupRecords(records);
     const plain = sideBySide(machines, 'demo.nvim', new Map());
-    expect(plain.machines.map((m) => `${m.host}:${m.export.at}`)).toEqual(['OHANA:200', 'PC:100', 'STEVESPC:300']);
-    const merged = sideBySide(machines, 'demo.nvim', parseAliases('PC = STEVESPC').aliases);
-    expect(merged.machines.map((m) => `${m.host}:${m.export.at}`)).toEqual(['OHANA:200', 'STEVESPC:300']);
-    expect(merged.rows).toEqual([{ key: 'f', calls: 5, cells: [expect.objectContaining({ calls: 2 }), expect.objectContaining({ calls: 3 })] }]);
+    expect(plain.machines.map((m) => `${m.host}:${m.export.at}`)).toEqual(['DESKTOP:300', 'PC:100', 'SERVER:200']);
+    const merged = sideBySide(machines, 'demo.nvim', parseAliases('PC = DESKTOP').aliases);
+    expect(merged.machines.map((m) => `${m.host}:${m.export.at}`)).toEqual(['DESKTOP:300', 'SERVER:200']);
+    expect(merged.rows).toEqual([{ key: 'f', calls: 5, cells: [expect.objectContaining({ calls: 3 }), expect.objectContaining({ calls: 2 })] }]);
   });
 });

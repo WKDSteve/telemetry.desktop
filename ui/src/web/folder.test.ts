@@ -27,7 +27,7 @@ function dir(name: string, tree: Tree): DirHandleLike {
 
 describe('readFolder', () => {
   const tree: Tree = {
-    PC: { '16112026': { 'demo.nvim.md': MARKDOWN_OLD, 'notes.txt': 'x' }, '2026-12-10': { 'demo.nvim.json': exportJson('demo.nvim', 'STEVESPC') } },
+    PC: { '16112026': { 'demo.nvim.md': MARKDOWN_OLD, 'notes.txt': 'x' }, '2026-12-10': { 'demo.nvim.json': exportJson('demo.nvim', 'DESKTOP') } },
     '.git': { 'HEAD.json': exportJson('nope', 'X') },
     'broken.json': '{',
   };

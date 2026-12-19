@@ -142,7 +142,7 @@ export function inOrder(
 // --- Machines side by side ------------------------------------------------------------------------------------------
 
 /**
- * Names that mean the same machine, as the person types them: `PC = STEVESPC, LAPTOP = OHANA` (one pair per comma or
+ * Names that mean the same machine, as the person types them: `PC = DESKTOP, LAPTOP = SERVER` (one pair per comma or
  * line; the name on the right is the one shown). Case is ignored. Pairs that are not `a = b` are reported, not guessed.
  */
 export function parseAliases(text: string): { aliases: Map<string, string>; bad: string[] } {

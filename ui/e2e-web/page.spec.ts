@@ -110,9 +110,9 @@ async function clean(page: Page, seen: Watch): Promise<void> {
 
 const ARCHIVE = {
   'PC/16112026/demo.nvim.md': MARKDOWN_OLD,
-  'PC/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'STEVESPC', { commit: 'aaa1111bbbb', branch: 'main' }),
+  'PC/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'DESKTOP', { commit: 'aaa1111bbbb', branch: 'main' }),
   'PC/2026-12-10/demo.nvim.md': MARKDOWN_NEW,
-  'OHANA/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'OHANA', { commit: 'ccc2222dddd' }),
+  'SERVER/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'SERVER', { commit: 'ccc2222dddd' }),
   'Workstation/vor 08062026/lsp.nvim.json': storeJson(),
   'Workstation/vor 08062026/_control.json': '{"data":{"disabled":{}},"saved_at":1}',
   'Workstation/vor 08062026/broken.json': '{"data": ',
@@ -152,7 +152,7 @@ test('an export shows its namespaces, mixed code states and a namespace its func
 
   await page.getByRole('button', { name: '_Telemetry/PC/2026-12-10' }).click();
   const ns = page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-10' });
-  // The JSON wins over the Markdown beside it; the same namespace on OHANA has another commit.
+  // The JSON wins over the Markdown beside it; the same namespace on SERVER has another commit.
   await expect(ns.getByRole('row')).toHaveCount(2);
   await expect(ns.getByRole('row', { name: /demo\.nvim/ })).toContainText('aaa1111 (gemischt)');
   await expect(ns.getByRole('row', { name: /demo\.nvim/ })).toContainText('158');
@@ -194,9 +194,9 @@ test('two states of a namespace as a difference, and the namespace on every mach
   await page.getByRole('button', { name: '_Telemetry/PC/2026-12-10' }).click();
   await page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-10' }).getByRole('button', { name: 'demo.nvim' }).click();
 
-  // The same collection on OHANA, on another commit: nothing moved, every function is cold, the code change is named.
+  // The same collection on SERVER, on another commit: nothing moved, every function is cold, the code change is named.
   const choose = page.getByLabel('Vergleichen mit');
-  await choose.selectOption('_Telemetry/OHANA/2026-12-10/demo.nvim.json');
+  await choose.selectOption('_Telemetry/SERVER/2026-12-10/demo.nvim.json');
   await expect(page.getByTestId('cmp-summary')).toContainText('0 neu, 0 geändert, 4 kalt');
   await expect(page.getByTestId('cmp-notes')).toContainText('Der Code-Stand hat sich geändert');
   await expect(page.getByTestId('cmp-notes')).not.toContainText('Zwei Sammlungen');
@@ -211,13 +211,13 @@ test('two states of a namespace as a difference, and the namespace on every mach
   await expect(diff.getByRole('row', { name: /core\.lang\.is_source/ })).toContainText('-12.000');
   await expect(diff.getByRole('row', { name: /core\.render/ })).toContainText('neu');
 
-  // Every machine with its newest export; PC and STEVESPC are one machine once the page is told so.
+  // Every machine with its newest export; PC and DESKTOP are one machine once the page is told so.
   const side = () => page.getByRole('table', { name: 'demo.nvim je Rechner' });
-  await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe OHANA', 'Aufrufe PC', 'Aufrufe STEVESPC']);
-  await page.getByLabel('Gleiche Rechner unter zwei Namen').fill('PC = STEVESPC');
+  await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe DESKTOP', 'Aufrufe PC', 'Aufrufe SERVER']);
+  await page.getByLabel('Gleiche Rechner unter zwei Namen').fill('PC = DESKTOP');
   await page.getByLabel('Gleiche Rechner unter zwei Namen').press('Tab');
-  await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe OHANA', 'Aufrufe STEVESPC']);
-  await expect(page.getByTestId('side-machines')).toContainText('STEVESPC (2026-12-10, JSON-Export)');
+  await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe DESKTOP', 'Aufrufe SERVER']);
+  await expect(page.getByTestId('side-machines')).toContainText('DESKTOP (2026-12-10, JSON-Export)');
   await expect(side().getByRole('row', { name: /core\.parse/ })).toContainText('120');
   await clean(page, seen);
 });

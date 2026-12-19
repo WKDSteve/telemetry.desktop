@@ -12,10 +12,10 @@ function rec(result: ReadResult): NamespaceRecord {
 
 describe('readFile: JSON export', () => {
   it('takes namespace, host and time from the envelope', () => {
-    const r = rec(readFile('t/PC/2026-12-10/demo.nvim.json', exportJson('demo.nvim', 'STEVESPC', { commit: 'abc1234', branch: 'main' })));
+    const r = rec(readFile('t/PC/2026-12-10/demo.nvim.json', exportJson('demo.nvim', 'DESKTOP', { commit: 'abc1234', branch: 'main' })));
     expect(r.source).toBe('export');
     expect(r.namespace).toBe('demo.nvim');
-    expect(r.host).toBe('STEVESPC');
+    expect(r.host).toBe('DESKTOP');
     expect(r.written_at).toBe(T_EXPORT);
     expect(r.started_at).toBe(T_STARTED);
     expect(r.sessions).toBe(12);

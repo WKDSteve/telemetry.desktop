@@ -38,10 +38,10 @@ describe('host and date from the folder', () => {
 describe('groupRecords', () => {
   const files = {
     '_Telemetry/PC/16112026/demo.nvim.md': MARKDOWN_OLD,
-    '_Telemetry/PC/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'STEVESPC', { commit: 'aaa1111' }),
+    '_Telemetry/PC/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'DESKTOP', { commit: 'aaa1111' }),
     '_Telemetry/PC/2026-12-10/demo.nvim.md': MARKDOWN_NEW,
-    '_Telemetry/PC/2026-12-10/lsp.nvim.json': exportJson('lsp.nvim', 'STEVESPC'),
-    '_Telemetry/OHANA/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'OHANA', { commit: 'bbb2222' }),
+    '_Telemetry/PC/2026-12-10/lsp.nvim.json': exportJson('lsp.nvim', 'DESKTOP'),
+    '_Telemetry/SERVER/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'SERVER', { commit: 'bbb2222' }),
     '_Telemetry/Workstation/vor 08062026/lsp.nvim.json': storeJson(),
     '_Telemetry/Workstation/vor 08062026/Backups/lsp.nvim-20260821-112729.json': storeJson(),
     'loose.nvim.json': storeJson(),
@@ -49,11 +49,11 @@ describe('groupRecords', () => {
   const machines = groupRecords(records(files));
 
   it('groups by the host of the files, else the folder above, else unknown last', () => {
-    expect(machines.map((m) => m.host)).toEqual(['OHANA', 'PC', 'STEVESPC', 'Workstation', UNKNOWN_HOST]);
+    expect(machines.map((m) => m.host)).toEqual(['DESKTOP', 'PC', 'SERVER', 'Workstation', UNKNOWN_HOST]);
   });
 
   it('keeps the JSON of a namespace that has a Markdown beside it', () => {
-    const pc = machines.find((m) => m.host === 'STEVESPC')!;
+    const pc = machines.find((m) => m.host === 'DESKTOP')!;
     expect(pc.exports).toHaveLength(1);
     const e = pc.exports[0]!;
     expect(e.records.map((r) => `${r.namespace}:${r.source}`)).toEqual(['demo.nvim:export', 'lsp.nvim:export']);
