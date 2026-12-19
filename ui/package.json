@@ -9,15 +9,17 @@
     "build": "vite build --mode hub",
     "web:build": "vite build --mode web && node web/pack.mjs",
     "web:e2e": "playwright test -c playwright.web.config.ts",
-    "hub:e2e": "playwright test -c playwright.hub.config.ts"
+    "hub:e2e": "playwright test -c playwright.hub.config.ts",
+    "lint:css": "biome lint && node --test lint/baseline.check.mjs"
   },
   "browserslist": [
     "baseline widely available"
   ],
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@playwright/test": "^1.64.0",
-    "@types/node": "^24.0.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@types/node": "^24.0.0",
     "modern-web-guidance": "1.0.0",
     "playwright-core": "1.64.0",
     "svelte": "^5.57.1",

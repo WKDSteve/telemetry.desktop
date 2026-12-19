@@ -103,6 +103,8 @@ jobs:
       # The lockfile is the truth; the age and trust policy are in ui/pnpm-workspace.yaml.
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: The CSS stays within the browser target of .mwgrc (Biome useBaseline)
+        run: pnpm lint:css
       - run: pnpm test
       - name: The single file
         run: pnpm web:build

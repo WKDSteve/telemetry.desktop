@@ -27,12 +27,13 @@ return {
     },
     default = "full",
     profiles = {
-      quick = { "install", "check", "unit" },
+      quick = { "install", "check", "lint_css", "unit" },
       full = { "quick", "build", "e2e", "hub_page", "clippy", "cargo_test", "hub_e2e" },
     },
     steps = {
       install = { run = ui("install", "--frozen-lockfile", "--prefer-offline"), timeout = "10m" },
       check = { run = ui("check") },
+      lint_css = { run = ui("lint:css") },
       unit = { run = ui("test") },
       build = { run = ui("web:build") },
       e2e = { run = ui("web:e2e"), timeout = "15m" },
