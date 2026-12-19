@@ -13,14 +13,28 @@ import type { NamespaceRecord, SourceKind } from './types';
 
 export const UNKNOWN_HOST = '?';
 
+/** The name a machine is shown under: its alias target, else itself. Follows a chain, never a loop. */
+export function canonicalHost(host: string, aliases: ReadonlyMap<string, string>): string {
+  let name = host;
+  const seen = new Set<string>();
+  for (;;) {
+    const key = name.toUpperCase();
+    const next = aliases.get(key);
+    if (next === undefined || seen.has(key)) return name;
+    seen.add(key);
+    name = next;
+  }
+}
+
 export interface ExportGroup {
   /** The folder of the export, `/` separated, the chosen folder's own name first. */
   dir: string;
   /** Its last segment, as shown. */
   name: string;
   host: string;
-  /** Where `host` came from: the files (`file`), the folder above (`path`) or nowhere (`unknown`). */
-  host_from: 'file' | 'path' | 'unknown';
+  /** Where `host` came from: the files (`file`), the folder above (`path`), a pair the person named (`alias`) or nowhere
+      (`unknown`). */
+  host_from: 'file' | 'path' | 'alias' | 'unknown';
   /** Unix seconds, null when neither the files nor the name tell. */
   at: number | null;
   /** Where `at` came from; `name-guess` when the eight digits could be either order. */
@@ -113,9 +127,10 @@ function byExport(records: readonly NamespaceRecord[]): Map<string, NamespaceRec
 
 /**
  * The exports of a folder, by machine. A namespace that is in an export twice (its `.json` beside its `.md`) is kept
- * once: the JSON, which has what the Markdown rounds or leaves out.
+ * once: the JSON, which has what the Markdown rounds or leaves out. `aliases` (old name in upper case -> new name) puts
+ * a machine that appears under two names together.
  */
-export function groupRecords(records: readonly NamespaceRecord[]): MachineGroup[] {
+export function groupRecords(records: readonly NamespaceRecord[], aliases: ReadonlyMap<string, string> = new Map()): MachineGroup[] {
   const byDir = byExport(records);
 
   const exports: ExportGroup[] = [];
@@ -131,8 +146,9 @@ export function groupRecords(records: readonly NamespaceRecord[]): MachineGroup[
     const pathHost = hostFromPath(dir);
     // The same name in another case (`ohana` in the files, `OHANA` in the layout) is one machine: the folder's spelling.
     const folderWins = pathHost !== null && fileHost !== null && fileHost.toLowerCase() === pathHost.toLowerCase();
-    const host = (folderWins ? pathHost : (fileHost ?? pathHost)) ?? UNKNOWN_HOST;
-    const hostFrom = folderWins ? 'path' : fileHost ? 'file' : pathHost ? 'path' : 'unknown';
+    const named = (folderWins ? pathHost : (fileHost ?? pathHost)) ?? UNKNOWN_HOST;
+    const host = canonicalHost(named, aliases);
+    const hostFrom = host !== named ? 'alias' : folderWins ? 'path' : fileHost ? 'file' : pathHost ? 'path' : 'unknown';
 
     const written = recs.map((r) => r.written_at).filter((t): t is number => t !== null);
     let at: number | null = null;

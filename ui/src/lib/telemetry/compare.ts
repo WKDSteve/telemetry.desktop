@@ -6,8 +6,10 @@
 // by the size of the delta. Two exports with the same `started_at` are one collection seen twice, and their delta is
 // what happened in between; with a different `started_at` they are two collections and the delta is no period.
 
-import type { ExportGroup, MachineGroup } from './archive';
+import { canonicalHost, type ExportGroup, type MachineGroup } from './archive';
 import type { FnRow, NamespaceRecord } from './types';
+
+export { canonicalHost };
 
 export type DiffKind = 'new' | 'cold' | 'changed';
 
@@ -159,19 +161,6 @@ export function parseAliases(text: string): { aliases: Map<string, string>; bad:
     aliases.set(m[1]!.trim().toUpperCase(), m[2]!.trim());
   }
   return { aliases, bad };
-}
-
-/** The name a machine is shown under: its alias target, else itself. Follows a chain, never a loop. */
-export function canonicalHost(host: string, aliases: ReadonlyMap<string, string>): string {
-  let name = host;
-  const seen = new Set<string>();
-  for (;;) {
-    const key = name.toUpperCase();
-    const next = aliases.get(key);
-    if (next === undefined || seen.has(key)) return name;
-    seen.add(key);
-    name = next;
-  }
 }
 
 export interface MachineColumn {

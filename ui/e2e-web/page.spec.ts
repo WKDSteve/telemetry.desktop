@@ -193,3 +193,26 @@ test('a folder read before is one click away after a reload, and can be removed'
   await expect(page.getByRole('heading', { name: 'Zuletzt benutzt' })).toHaveCount(0);
   await clean(page, seen);
 });
+
+test('two names of one machine are put together on the whole page and remembered', async ({ page }) => {
+  const seen = await watchPage(page, { pageUrl: pageUrl() });
+  const archive = {
+    'PC/2026-12-10/demo.nvim.json': exportJson('demo.nvim', 'DESKTOP', { commit: 'aaa1111bbbb' }),
+    'PC/16112026/demo.nvim.md': MARKDOWN_OLD,
+  };
+  await fakePicker(page, archive, '_Telemetry');
+  await page.goto(pageUrl());
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+  await expect(page.getByTestId('summary')).toContainText('2 Rechner, 2 Exporte');
+
+  const field = page.getByLabel('Gleiche Rechner unter zwei Namen');
+  await field.fill('DESKTOP = PC');
+  await field.press('Enter');
+  await expect(page.getByTestId('summary')).toContainText('1 Rechner, 2 Exporte');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Ordner wählen' }).click();
+  await expect(page.getByTestId('summary')).toContainText('1 Rechner, 2 Exporte');
+  await expect(field).toHaveValue('DESKTOP = PC');
+  await clean(page, seen);
+});

@@ -26,7 +26,7 @@ PowerShell line) and open it in Chrome, Edge or Firefox from disk. No install, n
 the page asks for the folder with the system's folder dialog, which opens where you were last time; in Firefox it
 takes the folder through a file input.
 
-The page keeps no content of the files. In Chrome and Edge it keeps the last five folders it read, as the browser's
+The page keeps no content of the files (only the pairs of machine names you type, see below). In Chrome and Edge it keeps the last five folders it read, as the browser's
 references to them (in the IndexedDB of the page, also when it is opened from disk): they stand under „Zuletzt benutzt“
 next to „Ordner wählen“ with the day they were read, and a click reads one again. After a restart of the browser the
 click asks once more for the permission to read it; a folder that was moved or deleted says so. Each one can be removed,
@@ -103,9 +103,10 @@ after wrapping is not in it.
   machine). The page puts the earlier one first and lists each function as new (no calls in A), changed or cold (called
   before A, not since), with the mean of the calls in between where both are JSON. It says when the two are no period
   of one collection: another `started_at`, another commit, counts that went down (a reset), or Markdown on one side.
-- **All machines**: the namespace with the newest export of every machine side by side. When the same machine shows
-  up under two names (an old folder name and the `host` of newer exports), type `old = new` in the field above the
-  table; the page keeps nothing, so type it again after a reload.
+- **All machines**: the namespace with the newest export of every machine side by side.
+- **One machine, two names** (an old folder name and the `host` of newer exports): type `old = new` in the field above
+  the table of exports. The count of machines, that table and the comparison then treat them as one. The page remembers
+  the pairs in the browser's storage (the text of the field, nothing from the files).
 
 ## Building
 

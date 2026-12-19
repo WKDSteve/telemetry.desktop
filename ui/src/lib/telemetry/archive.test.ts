@@ -96,3 +96,14 @@ describe('groupRecords', () => {
     expect(commits.has('lsp.nvim')).toBe(false);
   });
 });
+
+it('puts a machine under two names together in the exports and in the count of machines', () => {
+  const both = records({
+    '_Telemetry/Workstation/2026-12-17/demo.nvim.json': exportJson('demo.nvim', 'TRI-1', { commit: 'aaa1111bbbb' }),
+    '_Telemetry/Workstation/2026-12-01/demo.nvim.md': MARKDOWN_OLD,
+  });
+  expect(groupRecords(both).map((m) => m.host)).toEqual(['TRI-1', 'Workstation']);
+  const merged = groupRecords(both, new Map([['TRI-1', 'Workstation']]));
+  expect(merged.map((m) => [m.host, m.exports.length])).toEqual([['Workstation', 2]]);
+  expect(merged[0]!.exports.map((e) => e.host_from).sort()).toEqual(['alias', 'path']);
+});

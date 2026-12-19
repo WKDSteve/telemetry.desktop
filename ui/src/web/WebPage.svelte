@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { commitsByNamespace, groupRecords, type ExportGroup } from '../lib/telemetry/archive';
+  import { loadAliases, saveAliases } from './aliases';
   import { compareRecords, inOrder, parseAliases, sideBySide, type DiffKind, type DiffNote, type DiffRow, type SideBySide } from '../lib/telemetry/compare';
   import { byCalls, neverCalled, summarize, type NamespaceSummary } from '../lib/telemetry/metrics';
   import type { FnRow, NamespaceRecord } from '../lib/telemetry/types';
@@ -41,7 +42,17 @@
   let exportDir = $state<string | null>(null);
   let namespace = $state<string | null>(null);
 
-  const machines = $derived(loaded ? groupRecords(loaded.records) : []);
+  /** Machines under two names, as the person put them together; remembered for the next visit. */
+  let aliasText = $state(loadAliases(() => window.localStorage));
+  const aliasParse = $derived(parseAliases(aliasText));
+
+  function setAliases(text: string) {
+    aliasText = text;
+    saveAliases(() => window.localStorage, text);
+    // An export keeps its folder, so what is open stays open; only its machine may be called otherwise.
+  }
+
+  const machines = $derived(loaded ? groupRecords(loaded.records, aliasParse.aliases) : []);
   const exports = $derived(machines.flatMap((m) => m.exports));
   const commits = $derived(commitsByNamespace(machines));
   const current = $derived(exports.find((e) => e.dir === exportDir) ?? null);
@@ -53,7 +64,7 @@
   let switched = false;
 
   function show(next: FolderRead) {
-    const groups = groupRecords(next.records).flatMap((m) => m.exports);
+    const groups = groupRecords(next.records, aliasParse.aliases).flatMap((m) => m.exports);
     const kept = switched ? undefined : groups.find((g) => g.dir === exportDir);
     switched = false;
     loaded = next;
@@ -219,7 +230,7 @@
 
   const exportColumns: Column<ExportRow>[] = [
     { id: 'export', label: 'Export', type: 'text', value: (r) => r.group.dir },
-    { id: 'host', label: 'Rechner', type: 'text', value: (r) => r.group.host, show: (r) => fmtHost(r.group.host), title: (r) => (r.group.host_from === 'path' ? 'aus dem Ordner darüber' : r.group.host_from === 'file' ? 'aus den Dateien (host)' : undefined) },
+    { id: 'host', label: 'Rechner', type: 'text', value: (r) => r.group.host, show: (r) => fmtHost(r.group.host), title: (r) => (r.group.host_from === 'path' ? 'aus dem Ordner darüber' : r.group.host_from === 'file' ? 'aus den Dateien (host)' : r.group.host_from === 'alias' ? 'zugeordnet (Gleiche Rechner unter zwei Namen)' : undefined) },
     { id: 'at', label: 'Zeitpunkt', type: 'number', value: (r) => r.group.at, show: (r) => atText(r.group), mark: (r) => (r.group.at_from === 'name-guess' ? 'warn' : undefined) },
     { id: 'source', label: 'Quelle', type: 'text', value: (r) => r.group.sources.map(fmtSource).join(', ') },
     { id: 'ns', label: 'Namespaces', type: 'number', value: (r) => r.group.records.length, show: (r) => fmtInt(r.group.records.length) },
@@ -341,8 +352,6 @@
 
   // --- The namespace on every machine -------------------------------------------------------------------------------
 
-  let aliasText = $state('');
-  const aliasParse = $derived(parseAliases(aliasText));
   const sides = $derived(record ? sideBySide(machines, record.namespace, aliasParse.aliases) : null);
   type SideRow = SideBySide['rows'][number];
   const sideColumns = $derived<Column<SideRow>[]>([
@@ -450,6 +459,26 @@
     {:else}
       <section aria-labelledby="h-exports">
         <h2 id="h-exports">Rechner und Exporte</h2>
+        <div class="field">
+          <label for="aliases">Gleiche Rechner unter zwei Namen</label>
+          <input
+            id="aliases"
+            name="aliases"
+            type="text"
+            value={aliasText}
+            onchange={(e) => setAliases(e.currentTarget.value)}
+            aria-describedby="aliases-help"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="done"
+          />
+          <span id="aliases-help" class="meta">Je Paar <code>alt = neu</code>, durch Komma getrennt, etwa <code>PC = DESKTOP-1</code>; gezeigt wird der Name rechts. Gilt für die ganze Seite und wird gemerkt.</span>
+        </div>
+        {#if aliasParse.bad.length > 0}
+          <p class="warn" role="status">Kein Paar <code>alt = neu</code>, nicht verwendet: {aliasParse.bad.join(', ')}</p>
+        {/if}
         <SortTable caption="Exporte je Rechner" columns={exportColumns} rows={exportRows} rowKey={(r) => r.group.dir} initial={{ id: 'at', direction: 'ascending' }} selected={exportDir}>
           {#snippet first(r)}
             <button type="button" class="link" aria-pressed={exportDir === r.group.dir} onclick={() => ((exportDir = r.group.dir), (namespace = null))}>{r.group.dir}</button>
@@ -533,26 +562,6 @@
 
       <section aria-labelledby="h-side">
         <h2 id="h-side">{record.namespace} auf allen Rechnern</h2>
-        <div class="field">
-          <label for="aliases">Gleiche Rechner unter zwei Namen</label>
-          <input
-            id="aliases"
-            name="aliases"
-            type="text"
-            value={aliasText}
-            onchange={(e) => (aliasText = e.currentTarget.value)}
-            aria-describedby="aliases-help"
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="none"
-            spellcheck="false"
-            enterkeyhint="done"
-          />
-          <span id="aliases-help" class="meta">Je Paar <code>alt = neu</code>, durch Komma getrennt, etwa <code>PC = DESKTOP-1</code>; gezeigt wird der Name rechts.</span>
-        </div>
-        {#if aliasParse.bad.length > 0}
-          <p class="warn" role="status">Kein Paar <code>alt = neu</code>, nicht verwendet: {aliasParse.bad.join(', ')}</p>
-        {/if}
         {#if sides && sides.machines.length > 0}
           <p class="meta" data-testid="side-machines">
             Je Rechner der neueste Export: {sides.machines.map((m) => `${fmtHost(m.host)} (${m.export.name}, ${fmtSource(m.record.source)})`).join(' · ')}
