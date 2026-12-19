@@ -184,8 +184,8 @@ export function sideBySide(machines: readonly MachineGroup[], namespace: string,
     for (const e of m.exports) {
       const record = e.records.find((r) => r.namespace === namespace);
       if (!record) continue;
-      const seen = newest.get(host);
-      if (!seen || (e.at ?? Number.NEGATIVE_INFINITY) > (seen.export.at ?? Number.NEGATIVE_INFINITY)) newest.set(host, { host, export: e, record });
+      const seen = newest.get(host.toUpperCase());
+      if (!seen || (e.at ?? Number.NEGATIVE_INFINITY) > (seen.export.at ?? Number.NEGATIVE_INFINITY)) newest.set(host.toUpperCase(), { host: seen?.host ?? host, export: e, record });
     }
   }
   const columns = [...newest.values()].sort((x, y) => x.host.localeCompare(y.host));

@@ -176,14 +176,19 @@ export function groupRecords(records: readonly NamespaceRecord[], aliases: Reado
     });
   }
 
+  // Machine names have no letter case: a pair typed `tri-1 = workstation` must meet the folder `Workstation`.
   const byHost = new Map<string, ExportGroup[]>();
   for (const e of exports) {
-    const list = byHost.get(e.host);
+    const key = e.host.toUpperCase();
+    const list = byHost.get(key);
     if (list) list.push(e);
-    else byHost.set(e.host, [e]);
+    else byHost.set(key, [e]);
   }
   const machines: MachineGroup[] = [];
-  for (const [host, list] of byHost) {
+  for (const list of byHost.values()) {
+    // Shown as a folder writes it, else as the first export names it.
+    const host = (list.find((e) => e.host_from === 'path') ?? list[0]!).host;
+    for (const e of list) e.host = host;
     // Oldest first; an export without a time goes last, by its folder.
     list.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || (a.dir < b.dir ? -1 : 1));
     machines.push({ host, exports: list });
