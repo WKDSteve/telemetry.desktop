@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use axum::body::Bytes;
 use serde::Serialize;
@@ -141,7 +141,9 @@ fn tag(body: &[u8]) -> String {
 
 /// The held snapshot, its revision and who wants to hear of a change.
 pub struct Store {
-    root: Option<PathBuf>,
+    root: RwLock<Option<PathBuf>>,
+    /// Held over a read of the folder and the swap: a scan of the folder before a switch cannot land after it.
+    scanning: Mutex<()>,
     limits: Limits,
     current: RwLock<Arc<Snapshot>>,
     rev: AtomicU64,
@@ -157,7 +159,8 @@ impl Store {
         let first = read(root.as_deref(), limits);
         let (changes, _) = broadcast::channel(16);
         Self {
-            root,
+            root: RwLock::new(root),
+            scanning: Mutex::new(()),
             limits,
             current: RwLock::new(Arc::new(first)),
             rev: AtomicU64::new(1),
@@ -169,8 +172,22 @@ impl Store {
 
     /// The folder that is read, if one is set.
     #[must_use]
-    pub fn root(&self) -> Option<&Path> {
-        self.root.as_deref()
+    pub fn root(&self) -> Option<PathBuf> {
+        self.root
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Read another folder from now on: read it, announce the change and wake the refresher, which then watches the new
+    /// one. Blocking, as [`Store::refresh`].
+    pub fn switch(&self, root: PathBuf) {
+        *self
+            .root
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(root);
+        self.refresh();
+        self.request_rescan();
     }
 
     #[must_use]
@@ -198,8 +215,12 @@ impl Store {
     /// Read the folder again; when the snapshot changed, hold the new one and announce its revision. Blocking: the
     /// refresher calls it on a thread for blocking work. Returns whether it changed.
     pub fn refresh(&self) -> bool {
+        let _one = self
+            .scanning
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.scans.fetch_add(1, Ordering::SeqCst);
-        let next = read(self.root.as_deref(), self.limits);
+        let next = read(self.root().as_deref(), self.limits);
         let mut held = self
             .current
             .write()
@@ -297,5 +318,20 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         assert!(store.refresh());
         assert_eq!(doc(&store.current())["state"], "missing");
+    }
+
+    #[test]
+    fn a_switch_reads_the_other_folder_and_announces_it() {
+        let dir = Scratch::new("store-switch");
+        let (first, second) = (dir.join("First"), dir.join("Second"));
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        std::fs::write(second.join("a.json"), "{}").unwrap();
+        let store = Store::new(Some(first), Limits::default());
+        let (mut rx, _) = store.subscribe();
+        store.switch(second.clone());
+        assert_eq!(store.root(), Some(second));
+        assert_eq!(rx.try_recv().unwrap(), 2);
+        assert_eq!(doc(&store.current())["files"][0]["path"], "Second/a.json");
     }
 }

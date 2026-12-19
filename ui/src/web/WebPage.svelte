@@ -8,7 +8,7 @@
   import { compareRecords, inOrder, parseAliases, sideBySide, type DiffKind, type DiffNote, type DiffRow, type SideBySide } from '../lib/telemetry/compare';
   import { byCalls, neverCalled, summarize, type NamespaceSummary } from '../lib/telemetry/metrics';
   import type { FnRow, NamespaceRecord } from '../lib/telemetry/types';
-  import type { HubFeed, HubRead } from '../hub/feed';
+  import type { HubFeed, HubFolder, HubRead } from '../hub/feed';
   import type { FolderRead, Pick } from './folder';
   import type { RecentList, RecentView } from './recent';
   import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtKnown, fmtMs, fmtPct, fmtSigned, fmtSource, fmtTime } from './format';
@@ -68,10 +68,47 @@
         error = null;
         if (next.state === 'ready') show(next.read);
         else loaded = null;
+        if (next.state !== 'no_session') void refreshFolders();
+        else hubFolders = [];
       },
       (message) => (error = message),
     );
   });
+
+  /** The folders of the hub; the list is shown once there is one to switch to. */
+  let hubFolders = $state<HubFolder[]>([]);
+  let hubFoldersTitle = $state<HTMLHeadingElement | null>(null);
+  const switchable = $derived(hubFolders.some((f) => !f.current));
+
+  async function refreshFolders() {
+    try {
+      hubFolders = (await hub?.folders()) ?? [];
+    } catch {
+      // the list is a convenience: a hub that cannot tell it (an older one) still shows its archive
+      hubFolders = [];
+    }
+  }
+
+  async function changeFolder(change: () => Promise<void> | undefined) {
+    busy = true;
+    error = null;
+    try {
+      await change();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = false;
+    }
+    await refreshFolders();
+  }
+
+  async function forgetFolder(id: string) {
+    await changeFolder(() => hub?.forget(id));
+    // The button that had the focus is gone with its row.
+    hubFoldersTitle?.focus();
+  }
+
+  const folderLabel = (f: HubFolder) => (f.parent ? `${f.parent}/${f.name}` : f.name);
 
   async function pick() {
     if (!choose || !read) return;
@@ -329,6 +366,25 @@
         {/each}
       </ul>
       <button type="button" class="clear" onclick={() => void clearRecent()}>Liste leeren</button>
+    </section>
+  {/if}
+  {#if hub && switchable}
+    <section class="recent" aria-labelledby="hub-folders-title">
+      <h2 id="hub-folders-title" tabindex="-1" bind:this={hubFoldersTitle}>Zuletzt benutzt</h2>
+      <ul>
+        {#each hubFolders as item (item.id)}
+          <li>
+            <button type="button" onclick={() => void changeFolder(() => hub?.open(item.id))} disabled={busy || item.current || !item.there}>
+              <span class="name" translate="no">{folderLabel(item)}</span>
+            </button>
+            {#if item.current}<span class="muted">wird gelesen</span>{/if}
+            {#if !item.there}<span class="muted">nicht mehr da</span>{/if}
+            {#if !item.current}
+              <button type="button" class="forget" aria-label={`${folderLabel(item)} aus der Liste entfernen`} disabled={busy} onclick={() => void forgetFolder(item.id)}>Entfernen</button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
     </section>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}

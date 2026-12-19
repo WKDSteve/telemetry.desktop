@@ -3,7 +3,7 @@
 // went, and asks nothing of any other origin.
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -136,4 +136,36 @@ test('an archive folder that goes is said, and read again once it is back', asyn
   renameSync(`${dir}-away`, dir);
   await expect(page.getByTestId('summary')).toContainText('1 Rechner, 1 Export', { timeout: 15_000 });
   await clean(page, seen, moving);
+});
+
+test('the page goes back to an archive used before, forgets one, and says when one is gone', async ({ page }) => {
+  // Three archives, as `telemetry-desktop archive <folder>` in a terminal would have left them in the settings.
+  const archives = ['Alpha', 'Beta', 'Gone'].map((name) => join(root, name, '_Telemetry'));
+  for (const [i, dir] of archives.slice(0, 2).entries()) {
+    mkdirSync(join(dir, 'PC', '2026-12-10'), { recursive: true });
+    writeFileSync(join(dir, 'PC', '2026-12-10', 'demo.nvim.json'), exportJson('demo.nvim', `HOST${i}`, { commit: 'aaa1111bbbb' }));
+  }
+  const config = join(root, 'config-recent');
+  mkdirSync(config, { recursive: true });
+  writeFileSync(join(config, 'config.json'), JSON.stringify({ archive: archives[0], recent: archives }));
+  const two = await startHub('config-recent', null);
+  const seen = await watchPage(page, { pageUrl: `${two.origin}/` });
+  await page.goto(pairingLink(config, two));
+  await expect(page.getByRole('heading', { name: 'Zuletzt benutzt' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Alpha/_Telemetry', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Gone/_Telemetry', exact: true })).toBeDisabled();
+  await expect(page.getByText('nicht mehr da')).toBeVisible();
+  await expect(page.getByRole('button', { name: '_Telemetry/PC/2026-12-10' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(root);
+
+  await page.getByRole('button', { name: 'Beta/_Telemetry', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Beta/_Telemetry', exact: true })).toBeDisabled();
+  await expect(page.getByText('HOST1').first()).toBeVisible();
+  // Kept for the next start.
+  expect(JSON.parse(readFileSync(join(config, 'config.json'), 'utf8')).archive).toBe(archives[1]);
+
+  await page.getByRole('button', { name: 'Gone/_Telemetry aus der Liste entfernen' }).click();
+  await expect(page.getByText('Gone/_Telemetry')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Alpha/_Telemetry', exact: true })).toBeEnabled();
+  await clean(page, seen, two);
 });

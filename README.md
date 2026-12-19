@@ -48,7 +48,15 @@ telemetry-desktop open               # opens the page with a pairing link
 ```
 
 `telemetry-desktop archive` shows the folder, `--clear` forgets it; `TELEMETRY_DESKTOP_ARCHIVE` overrides the setting
-for one start. The hub reads only `.json` and `.md` files below the folder (at most 20 000 files, 16 MiB each, 64 MiB
+for one start.
+
+The hub keeps the last five folders named this way (`recent` in its `config.json`). The page shows them under "Zuletzt
+benutzt": a click reads that folder at once, without a restart, and keeps it for the next start; "Entfernen" takes one
+out of the list, and one that is gone says so. The page cannot name a folder of its own: a new one still comes from
+`telemetry-desktop archive` in a terminal (and shows up after `restart`). While `TELEMETRY_DESKTOP_ARCHIVE` is set, it
+wins again at the next start.
+
+The hub reads only `.json` and `.md` files below the folder (at most 20 000 files, 16 MiB each, 64 MiB
 in all; `.git`, `node_modules` and `.cache` are left out), follows no link, writes nothing there and reads again when
 something changes, or once a minute. `telemetry-desktop --help` lists the rest (`status`, `stop`, `autostart`,
 `uninstall`). `uninstall.ps1` of the release takes the program away; the archive is never touched.

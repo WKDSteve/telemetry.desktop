@@ -121,14 +121,24 @@ pub fn spawn(store: Arc<Store>, timing: Timing) -> tokio::task::JoinHandle<()> {
         let present = |s: &Store| s.root().is_some_and(|r| r.is_dir());
         // Whether the folder was there at the last scan.
         let mut was_there = present(&store);
+        // The folder the watcher watches.
+        let mut watched = store.root();
         loop {
+            // Another folder was chosen: the old watcher goes, and the pause after its failures with it.
+            if store.root() != watched {
+                watched = store.root();
+                watcher = None;
+                not_before = None;
+                retry.worked();
+                was_there = present(&store);
+            }
             // A folder that was not there (or went away and came back) is watched once it is.
             if watcher.is_none()
                 && not_before.is_none_or(|t| Instant::now() >= t)
                 && let Some(root) = store.root().filter(|r| r.is_dir())
             {
                 not_before = None;
-                watcher = appkit_hub::fs_watch::start(root, tx.clone(), filter).ok();
+                watcher = appkit_hub::fs_watch::start(&root, tx.clone(), filter).ok();
             }
             let wait_retry = async {
                 match not_before {

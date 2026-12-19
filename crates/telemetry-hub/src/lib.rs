@@ -1,6 +1,7 @@
 //! The hub of telemetry.desktop, on `appkit-hub` and without an engine or a vault ("A hub without a vault" in the
 //! README of appkit): it serves the page, reads the telemetry archive that its settings name (`archive`), follows the
-//! folder and tells the page when it changed. Its routes only read (`snapshot`, `events`, `rescan`, `about`).
+//! folder and tells the page when it changed. `snapshot`, `events`, `rescan` and `about` only read; `recent`, `open` and
+//! `forget` let the page go back to a folder used before (never to one it names itself).
 //! The commands of the program (`serve`, `start`, `stop`, `open`, `archive`, `autostart`, `install`, `uninstall`) are
 //! in `app` and `background`.
 
@@ -15,6 +16,7 @@ use appkit_hub::{serve, GuardRules, Limits, RunningServer, ServeParts};
 pub mod app;
 pub mod archive;
 pub mod background;
+mod folders;
 mod routes;
 mod runtime;
 pub mod settings;
@@ -92,6 +94,8 @@ pub struct Start {
     pub instance: Secret,
     /// The folder of the archive; `None`: the page says that none is set.
     pub archive: Option<std::path::PathBuf>,
+    /// The config folder, for the recent folders in `config.json`; `None`: there are none (the security matrix).
+    pub settings: Option<std::path::PathBuf>,
     /// How the folder is followed (the watcher, the timer and `rescan`); `None`: it is read once at the start and never
     /// again (the security matrix).
     pub watch: Option<watch::Timing>,
@@ -111,7 +115,7 @@ pub async fn start(s: Start) -> std::io::Result<RunningServer> {
     })
     .await
     .map_err(std::io::Error::other)?;
-    let runtime = TelemetryRuntime::new(Arc::clone(&store), s.watch);
+    let runtime = TelemetryRuntime::new(Arc::clone(&store), s.watch, s.settings);
     serve(
         ServeParts {
             addr: s.addr,
@@ -123,12 +127,13 @@ pub async fn start(s: Start) -> std::io::Result<RunningServer> {
             app: IDENTITY.app,
             version: version(),
             build_id: BUILD,
-            // No write: `rescan` only asks for a scan, under the limit of every POST.
+            // `rescan` asks for a scan, `open` and `forget` change the settings of this hub: all under the limit of
+            // every POST.
             guard_rules: GuardRules::new(IDENTITY.route("hello"), Vec::<String>::new()),
             ui: Arc::new(s.ui),
             runtime,
             // There is one archive and no list to choose from, so this is never called.
-            build: Arc::new(move |()| TelemetryRuntime::new(Arc::clone(&store), None)),
+            build: Arc::new(move |()| TelemetryRuntime::new(Arc::clone(&store), None, None)),
             vaults: None,
         },
         routes::app_routes,

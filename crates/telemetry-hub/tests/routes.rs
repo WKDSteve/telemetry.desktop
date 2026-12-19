@@ -25,6 +25,10 @@ struct Hub {
 }
 
 async fn hub(archive: Option<&Path>, watch: Option<Timing>) -> Hub {
+    hub_with(archive, watch, None).await
+}
+
+async fn hub_with(archive: Option<&Path>, watch: Option<Timing>, settings: Option<&Path>) -> Hub {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let server = telemetry_hub::start(telemetry_hub::Start {
         addr: "127.0.0.1:0".parse().unwrap(),
@@ -34,6 +38,7 @@ async fn hub(archive: Option<&Path>, watch: Option<Timing>) -> Hub {
         control_secret: control.clone(),
         instance: Secret::generate(CODE_BYTES).unwrap(),
         archive: archive.map(Path::to_path_buf),
+        settings: settings.map(Path::to_path_buf),
         watch,
         ui: telemetry_hub::ui::UiFiles::none(),
     })
@@ -248,4 +253,83 @@ async fn without_a_session_nothing_is_read() {
         assert_eq!(r.status, 401, "{name}: {r:?}");
         assert!(!r.body.contains("demo.nvim"), "{name}");
     }
+}
+
+#[tokio::test]
+async fn the_page_switches_to_a_folder_used_before_and_names_no_path() {
+    let dir = Scratch::new("routes-recent");
+    let first = archive(&dir);
+    let other = dir.join("Elsewhere").join("_Telemetry");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("other.json"), "{}").unwrap();
+    let config = dir.join("config");
+    // The settings as two `archive` commands leave them.
+    telemetry_hub::app::set_archive(&config, Some(other.clone())).unwrap();
+    telemetry_hub::app::set_archive(&config, Some(first.clone())).unwrap();
+    // The timer and the look are far away: what follows the switch comes from the switch and the watcher.
+    let slow = Timing {
+        period: Duration::from_secs(3600),
+        settle: Duration::from_millis(50),
+        presence: Duration::from_secs(3600),
+    };
+    let hub = hub_with(Some(&first), Some(slow), Some(&config)).await;
+
+    let list = get(&hub.server, &route("recent"), Some(&hub.token)).await;
+    assert_eq!(list.status, 200, "{list:?}");
+    let folders = list.json()["folders"].as_array().unwrap().clone();
+    assert_eq!(folders.len(), 2, "{list:?}");
+    assert_eq!(folders[0]["current"], true);
+    assert_eq!(folders[1]["parent"], "Elsewhere");
+    assert_eq!(folders[1]["there"], true);
+    for spelling in [
+        dir.to_string_lossy().into_owned(),
+        dir.to_string_lossy().replace('\\', "\\\\"),
+        dir.to_string_lossy().replace('\\', "/"),
+    ] {
+        assert!(
+            !list.body.contains(&spelling),
+            "{spelling} in {}",
+            list.body
+        );
+    }
+    let id = folders[1]["id"].as_str().unwrap().to_owned();
+
+    // A path is no id, and a body with anything else is refused.
+    let path = serde_json::json!({ "id": other.to_string_lossy() }).to_string();
+    let r = post(&hub.server, &route("open"), Some(&hub.token), &path).await;
+    assert_eq!(r.status, 404, "{r:?}");
+    for bad in [r#"{"path":"C:/"}"#, r#"{"id":"x","path":"C:/"}"#, "[]"] {
+        let r = post(&hub.server, &route("open"), Some(&hub.token), bad).await;
+        assert_eq!(r.status, 400, "{bad}: {r:?}");
+    }
+
+    let mut stream = Stream::open(&hub).await;
+    stream.until("event: hello").await;
+    let body = serde_json::json!({ "id": id }).to_string();
+    let r = post(&hub.server, &route("open"), Some(&hub.token), &body).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    stream.until("event: archive").await;
+    let snap = get(&hub.server, &route("snapshot"), Some(&hub.token)).await;
+    assert_eq!(snap.json()["files"][0]["path"], "_Telemetry/other.json");
+
+    // The watcher follows the new folder: nothing else would see this file within the hour.
+    let mut seen = Stream::open(&hub).await;
+    seen.until("event: hello").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    std::fs::write(other.join("late.json"), "{}").unwrap();
+    seen.until("event: archive").await;
+
+    // The folder that was read before can go from the list, the one in use cannot.
+    let before = folders[0]["id"].as_str().unwrap();
+    let gone = serde_json::json!({ "id": before }).to_string();
+    let used = post(&hub.server, &route("forget"), Some(&hub.token), &body).await;
+    assert_eq!(used.status, 409, "{used:?}");
+    let r = post(&hub.server, &route("forget"), Some(&hub.token), &gone).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let list = get(&hub.server, &route("recent"), Some(&hub.token)).await;
+    assert_eq!(
+        list.json()["folders"].as_array().unwrap().len(),
+        1,
+        "{list:?}"
+    );
 }

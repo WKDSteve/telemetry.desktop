@@ -13,7 +13,7 @@ use appkit_hub::env::Env;
 use appkit_hub::Limits;
 use serde_json::Value;
 
-use crate::settings::{check_archive, TelemetrySettings};
+use crate::settings::{check_archive, remember, TelemetrySettings};
 use crate::ui::UiFiles;
 use crate::watch::Timing;
 use crate::{client, Start, IDENTITY};
@@ -173,6 +173,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         control_secret: control.clone(),
         instance: instance.clone(),
         archive: archive.clone(),
+        settings: Some(dir.clone()),
         watch: Some(Timing::default()),
         ui: ui.clone(),
     };
@@ -292,13 +293,20 @@ pub fn archive(command: &ArchiveCommand) -> Result<String, String> {
     }
 }
 
-/// Write `archive` of `config.json` in `dir`, keeping every other key.
+/// Write `archive` of `config.json` in `dir`, keeping every other key. The folder set before and the new one go into
+/// `recent`, the new one first.
 ///
 /// # Errors
 ///
 /// The file cannot be read or written.
 pub fn set_archive(dir: &Path, archive: Option<PathBuf>) -> Result<(), String> {
     appkit_hub::config::update_file::<TelemetrySettings>(dir, |cfg| {
+        if let Some(before) = cfg.app.archive.take() {
+            remember(&mut cfg.app.recent, &before);
+        }
+        if let Some(path) = &archive {
+            remember(&mut cfg.app.recent, path);
+        }
         cfg.app.archive = archive;
         Ok(())
     })
@@ -471,6 +479,7 @@ mod tests {
         let file = FileConfig::<TelemetrySettings> {
             app: TelemetrySettings {
                 archive: Some(whole.join("from-file")),
+                recent: Vec::new(),
             },
             ..FileConfig::default()
         };
@@ -497,7 +506,12 @@ mod tests {
         set_archive(&dir, Some(folder.clone())).unwrap();
         let file: FileConfig<TelemetrySettings> = appkit_hub::config::load_file(&dir).unwrap();
         assert_eq!(file.port, Some(20000));
-        assert_eq!(file.app.archive, Some(folder));
+        assert_eq!(file.app.archive, Some(folder.clone()));
+        assert_eq!(file.app.recent, std::slice::from_ref(&folder));
+        let next = dir.join("Other");
+        set_archive(&dir, Some(next.clone())).unwrap();
+        let file: FileConfig<TelemetrySettings> = appkit_hub::config::load_file(&dir).unwrap();
+        assert_eq!(file.app.recent, [next, folder]);
         set_archive(&dir, None).unwrap();
         let file: FileConfig<TelemetrySettings> = appkit_hub::config::load_file(&dir).unwrap();
         assert_eq!(file.app.archive, None);

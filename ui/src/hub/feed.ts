@@ -35,10 +35,31 @@ export type HubRead =
   | { state: 'missing'; folder: string | null }
   | { state: 'no_session' };
 
-/** What the page asks of the hub: follow it, and stop when the page goes. */
+/** A folder of `GET /api/telemetry/recent`: the one that is read, or one used before. Never its whole path. */
+export interface HubFolder {
+  id: string;
+  name: string;
+  parent: string | null;
+  there: boolean;
+  current: boolean;
+}
+
+/** What the page asks of the hub: follow it, and stop when the page goes; switch between the folders used before. */
 export interface HubFeed {
   start(onRead: (read: HubRead) => void, onError: (message: string) => void): () => void;
+  /** Empty before the session is there. */
+  folders(): Promise<HubFolder[]>;
+  /** The hub reads this folder from now on; the stream of `start` tells what is in it. */
+  open(id: string): Promise<void>;
+  forget(id: string): Promise<void>;
 }
+
+/** The refusals of `open` and `forget`, in the words of the page. */
+const REFUSALS: Record<string, string> = {
+  folder_gone: 'Diesen Ordner gibt es nicht mehr. Entferne ihn aus der Liste.',
+  unknown_folder: 'Dieser Ordner steht nicht mehr in der Liste.',
+  folder_in_use: 'Der gelesene Ordner bleibt in der Liste.',
+};
 
 /** The snapshot as the web variant's `readFolder` would have read the same folder. */
 export function toFolderRead(doc: ArchiveDoc): FolderRead {
@@ -92,9 +113,25 @@ function safe<T>(work: () => T): T | null {
 
 /** The feed of the hub this page came from. */
 export function hubFeed(env: FeedEnv): HubFeed {
+  const client = new HubClient(env.fetch, API);
+
+  const change = async (route: 'open' | 'forget', id: string): Promise<void> => {
+    try {
+      await client.post(client.route(route), { id });
+    } catch (e) {
+      const known = e instanceof ApiError ? REFUSALS[e.code] : undefined;
+      throw known ? new Error(known) : e;
+    }
+  };
+
   return {
+    async folders() {
+      if (!client.hasToken) return [];
+      return (await client.json<{ folders: HubFolder[] }>(client.route('recent'))).folders;
+    },
+    open: (id) => change('open', id),
+    forget: (id) => change('forget', id),
     start(onRead, onError) {
-      const client = new HubClient(env.fetch, API);
       const stop = new AbortController();
       let etag: string | null = null;
       let timer: unknown = null;

@@ -17,8 +17,9 @@ Namen mit Punkt wie die `.nvim`-Plugins; wo ein Werkzeug keinen Punkt erlaubt (d
 - `ui/src/hub/feed.ts`, `ui/src/main.hub.ts`, `ui/index.html`: dieselbe Seite für den Hub (`pnpm build` → `ui/dist`,
   vom Programm eingebettet); Anmeldung über den Pairing-Code des Links, Daten nur vom Hub, gelesen mit demselben Leser.
 - `crates/telemetry-hub`: der native Hub (appkit-hub v0.109.0, ohne Engine und ohne Vault). Liest den Archiv-Ordner aus
-  den Einstellungen (`archive.rs`, Grenzen dort), beobachtet ihn (`watch.rs`), Routen nur lesend (`routes.rs`:
-  `snapshot`, `events`, `rescan`, `about`); die Sicherheitsmatrix von `appkit-testkit` läuft in `tests/security.rs`.
+  den Einstellungen (`archive.rs`, Grenzen dort), beobachtet ihn (`watch.rs`), Routen (`routes.rs`):
+  lesend `snapshot`, `events`, `rescan`, `about`, `recent`; `open` und `forget` ändern nur die eigenen Einstellungen
+  (`folders.rs`). Keine Route nimmt einen Pfad, die Seite nennt einen Ordner nur per ID aus `recent`. Die Sicherheitsmatrix von `appkit-testkit` läuft in `tests/security.rs`.
   Port 17620, Identität `telemetry-desktop`; hub-desktop führt die Kachel.
 - `assets/icons/` und `ui/src/palette.css` schreibt nur der Icon-Generator des tasks-vault (`TOOLS/app-icons.md`,
   Familie `telemetry`, Monogramm `tl`); nie von Hand ändern, sondern dort ändern, bauen und die Dateien übernehmen.

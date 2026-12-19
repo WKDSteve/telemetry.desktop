@@ -31,6 +31,7 @@ impl Subject for Telemetry {
             control_secret: cfg.control_secret,
             instance: cfg.instance,
             archive: None,
+            settings: None,
             watch: None,
             ui: telemetry_hub::ui::UiFiles::none(),
         }))
