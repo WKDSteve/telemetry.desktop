@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { count, fmtBucket, fmtCommit, fmtInt, fmtMs, fmtPct, fmtSigned, fmtTime } from './format';
+import { count, fmtBucket, fmtCommit, fmtInt, fmtMs, fmtPct, fmtSigned, fmtTime, fmtRate } from './format';
 
 describe('format', () => {
   it('writes numbers the German way and a dash for what was not measured', () => {
@@ -31,4 +31,10 @@ describe('format', () => {
     expect(fmtPct(-0.5)).toBe('-50 %');
     expect(fmtPct(null)).toBe('—');
   });
+});
+
+it('keeps a decimal on a rate: a rarely used plugin does not read as never used', () => {
+  expect(fmtRate(0.3)).toBe('0,3');
+  expect(fmtRate(1.4)).toBe('1,4');
+  expect(fmtRate(0)).toBe('0,0');
 });

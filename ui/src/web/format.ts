@@ -19,6 +19,13 @@ export function count(n: number, one: string, many: string): string {
   return `${int.format(n)} ${n === 1 ? one : many}`;
 }
 
+const one = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** A small ratio with one decimal, as the plugin writes it: 12 calls for 40 ms of startup are "0,3", not "0". */
+export function fmtRate(n: number): string {
+  return one.format(n);
+}
+
 export function fmtMs(n: number | null | undefined): string {
   return n === null || n === undefined ? DASH : `${ms2.format(n)} ms`;
 }

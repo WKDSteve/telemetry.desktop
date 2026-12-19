@@ -143,7 +143,8 @@ impl Folders {
                 .as_deref()
                 .is_some_and(|a| same_folder(a, &path))
             {
-                settings.archive = None;
+                // Named in a terminal and not read yet: what was named before it is the next start's folder again.
+                settings.archive = settings.recent.first().cloned();
             }
         })
     }
@@ -242,6 +243,22 @@ mod tests {
         assert_eq!(file.app.archive, Some(b.clone()));
         assert_eq!(file.app.recent, [b, a]);
         assert_eq!(file.port, Some(20000));
+    }
+
+    #[test]
+    fn forgetting_a_folder_named_but_not_yet_read_leaves_the_one_before_for_the_next_start() {
+        let dir = Scratch::new("folders-forget-pending");
+        let (a, c) = (made(&dir, "A"), made(&dir, "C"));
+        let config = made(&dir, "config");
+        crate::app::set_archive(&config, Some(a.clone())).unwrap();
+        let store = Store::new(Some(a.clone()), Limits::default());
+        // Named while the hub runs: read only after a restart.
+        crate::app::set_archive(&config, Some(c)).unwrap();
+        let folders = Folders::new(Some(config.clone()));
+        let id = folders.list(&store).unwrap()[1].id.clone();
+        folders.forget(&store, &id).unwrap();
+        let file: FileConfig<TelemetrySettings> = appkit_hub::config::load_file(&config).unwrap();
+        assert_eq!(file.app.archive, Some(a));
     }
 
     #[test]

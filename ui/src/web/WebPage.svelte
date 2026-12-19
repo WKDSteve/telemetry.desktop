@@ -11,7 +11,7 @@
   import type { HubFeed, HubFolder, HubRead } from '../hub/feed';
   import type { FolderRead, Pick } from './folder';
   import type { RecentList, RecentView } from './recent';
-  import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtKnown, fmtMs, fmtPct, fmtSigned, fmtSource, fmtTime } from './format';
+  import { count, DASH, fmtBucket, fmtCommit, fmtHost, fmtInt, fmtKnown, fmtMs, fmtPct, fmtSigned, fmtSource, fmtTime, fmtRate } from './format';
   import SortTable from './SortTable.svelte';
   import type { Column } from './table';
   // The mark of the page, from assets/icons of this repository (rule APP-11); a data: URL in the single file.
@@ -48,9 +48,14 @@
   const record = $derived(current?.records.find((r) => r.namespace === namespace) ?? null);
 
   /** A new state of the folder: the export and the namespace that are open stay open while they are still there. */
+  /** Set while another folder of the hub is opened: archives are often all called the same, so the same path in the
+      next one is not the same export. */
+  let switched = false;
+
   function show(next: FolderRead) {
     const groups = groupRecords(next.records).flatMap((m) => m.exports);
-    const kept = groups.find((g) => g.dir === exportDir);
+    const kept = switched ? undefined : groups.find((g) => g.dir === exportDir);
+    switched = false;
     loaded = next;
     if (!kept) {
       exportDir = groups.length > 0 ? groups[groups.length - 1]!.dir : null;
@@ -100,6 +105,13 @@
       busy = false;
     }
     await refreshFolders();
+  }
+
+  async function openFolder(id: string) {
+    // Before the call: the hub announces the new archive before it answers.
+    switched = true;
+    await changeFolder(() => hub?.open(id));
+    if (error !== null) switched = false;
   }
 
   async function forgetFolder(id: string) {
@@ -236,7 +248,7 @@
     { id: 'wrapped', label: 'Gewrappt', type: 'number', value: (r) => r.record.wrapped, show: (r) => fmtInt(r.record.wrapped), title: () => 'Aus dem Markdown-Kopf oder aus wrapped eines Exports' },
     { id: 'never', label: 'Nie aufgerufen', type: 'number', value: (r) => r.s.never_called, show: (r) => fmtKnown(r.s.never_called, fmtInt), title: (r) => (r.s.never_called === null ? 'Nur ein Export aus einer Sitzung, in der das Plugin lief, nennt die gewrappten Funktionen' : undefined), mark: (r) => (r.s.never_called === null ? 'muted' : undefined) },
     { id: 'start', label: 'Start', type: 'number', value: (r) => r.s.startup_ms, show: (r) => fmtKnown(r.s.startup_ms, fmtMs), title: (r) => (r.record.startup ? r.record.startup.map((e) => `${e.root}: ${fmtMs(e.self_ms)}`).join(', ') : 'Nur mit telemetry.startup.autostart() in der Sitzung des Exports'), mark: (r) => (r.s.startup_ms === null ? 'muted' : undefined) },
-    { id: 'perms', label: 'Aufrufe je ms Start', type: 'number', value: (r) => r.s.calls_per_ms, show: (r) => fmtKnown(r.s.calls_per_ms, (n) => fmtInt(n)), mark: (r) => (r.s.calls_per_ms === null ? 'muted' : undefined) },
+    { id: 'perms', label: 'Aufrufe je ms Start', type: 'number', value: (r) => r.s.calls_per_ms, show: (r) => fmtKnown(r.s.calls_per_ms, fmtRate), mark: (r) => (r.s.calls_per_ms === null ? 'muted' : undefined) },
     { id: 'max', label: 'Max', type: 'number', value: (r) => r.s.max_ms, show: (r) => fmtMs(r.s.max_ms) },
     { id: 'out', label: '≥ 1 s', type: 'number', value: (r) => r.s.outliers, show: (r) => fmtInt(r.s.outliers), mark: (r) => ((r.s.outliers ?? 0) > 0 ? 'warn' : undefined) },
     { id: 'sessions', label: 'Sitzungen', type: 'number', value: (r) => r.record.sessions, show: (r) => fmtInt(r.record.sessions) },
@@ -374,7 +386,7 @@
       <ul>
         {#each hubFolders as item (item.id)}
           <li>
-            <button type="button" onclick={() => void changeFolder(() => hub?.open(item.id))} disabled={busy || item.current || !item.there}>
+            <button type="button" onclick={() => void openFolder(item.id)} disabled={busy || item.current || !item.there}>
               <span class="name" translate="no">{folderLabel(item)}</span>
             </button>
             {#if item.current}<span class="muted">wird gelesen</span>{/if}

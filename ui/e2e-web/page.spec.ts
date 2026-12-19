@@ -97,6 +97,8 @@ test('never called functions and startup cost, and unknown where the export does
   await page.getByRole('button', { name: '_Telemetry/PC/2026-12-20' }).click();
   const row = page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-20' }).getByRole('row', { name: /demo\.nvim/ });
   await expect(row).toContainText('2,00 ms');
+  // Calls per ms of startup keep their decimal (a rounded 0 would read as never used).
+  await expect(row.getByRole('cell', { name: /^[\d.]+,\d$/ })).toHaveCount(1);
   await row.getByRole('button', { name: 'demo.nvim' }).click();
   const never = page.getByTestId('never');
   await expect(never).toContainText('1 von 5 gewrappten Funktionen nie aufgerufen');

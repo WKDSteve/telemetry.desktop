@@ -144,6 +144,8 @@ test('the page goes back to an archive used before, forgets one, and says when o
   for (const [i, dir] of archives.slice(0, 2).entries()) {
     mkdirSync(join(dir, 'PC', '2026-12-10'), { recursive: true });
     writeFileSync(join(dir, 'PC', '2026-12-10', 'demo.nvim.json'), exportJson('demo.nvim', `HOST${i}`, { commit: 'aaa1111bbbb' }));
+    mkdirSync(join(dir, 'PC', '2026-12-11'), { recursive: true });
+    writeFileSync(join(dir, 'PC', '2026-12-11', 'demo.nvim.json'), exportJson('demo.nvim', `HOST${i}`, { commit: 'bbb2222cccc' }));
   }
   const config = join(root, 'config-recent');
   mkdirSync(config, { recursive: true });
@@ -155,12 +157,16 @@ test('the page goes back to an archive used before, forgets one, and says when o
   await expect(page.getByRole('button', { name: 'Alpha/_Telemetry', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Gone/_Telemetry', exact: true })).toBeDisabled();
   await expect(page.getByText('nicht mehr da')).toBeVisible();
-  await expect(page.getByRole('button', { name: '_Telemetry/PC/2026-12-10' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText(root);
+  // The older export is opened by hand.
+  await page.getByRole('button', { name: '_Telemetry/PC/2026-12-10' }).click();
+  await expect(page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-10' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Beta/_Telemetry', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Beta/_Telemetry', exact: true })).toBeDisabled();
   await expect(page.getByText('HOST1').first()).toBeVisible();
+  // The other archive starts at its own latest export, though it has one of the same path.
+  await expect(page.getByRole('table', { name: 'Namespaces von _Telemetry/PC/2026-12-11' })).toBeVisible();
   // Kept for the next start.
   expect(JSON.parse(readFileSync(join(config, 'config.json'), 'utf8')).archive).toBe(archives[1]);
 
