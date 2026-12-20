@@ -6,7 +6,7 @@
 <script lang="ts">
   import { commitsByNamespace, groupRecords, type ExportGroup } from '../lib/telemetry/archive';
   import { loadAliases, saveAliases } from './aliases';
-  import { compareRecords, inOrder, parseAliases, sideBySide, type DiffKind, type DiffNote, type DiffRow, type SideBySide } from '../lib/telemetry/compare';
+  import { compareRecords, inOrder, parseAliases, sideBySide, sumMachines, type DiffKind, type DiffNote, type DiffRow, type SideBySide } from '../lib/telemetry/compare';
   import { byCalls, neverCalled, summarize, type NamespaceSummary } from '../lib/telemetry/metrics';
   import type { FnRow, NamespaceRecord } from '../lib/telemetry/types';
   import type { HubFeed, HubFolder, HubRead } from '../hub/feed';
@@ -353,9 +353,15 @@
   // --- The namespace on every machine -------------------------------------------------------------------------------
 
   const sides = $derived(record ? sideBySide(machines, record.namespace, aliasParse.aliases) : null);
+  /** The namespace and each function added up over the machines (newest export of each, aliases as one). */
+  const total = $derived(sides ? sumMachines(sides) : null);
+  const totalByKey = $derived(new Map((total?.rows ?? []).map((r) => [r.key, r])));
   type SideRow = SideBySide['rows'][number];
   const sideColumns = $derived<Column<SideRow>[]>([
     { id: 'key', label: 'Funktion', type: 'text', value: (r) => r.key },
+    { id: 'sum-calls', label: 'Σ Aufrufe', type: 'number', value: (r) => totalByKey.get(r.key)?.calls ?? null, show: (r) => fmtInt(totalByKey.get(r.key)?.calls), title: () => 'Aufrufe aller Rechner, je Rechner der neueste Export' },
+    { id: 'sum-mean', label: 'Σ Ø', type: 'number', value: (r) => totalByKey.get(r.key)?.mean_ms ?? null, show: (r) => fmtMs(totalByKey.get(r.key)?.mean_ms), title: (r) => { const t = totalByKey.get(r.key); return t?.timed ? `Mittel über ${fmtInt(t.timed)} gemessene Aufrufe, nach gemessenen Aufrufen gewichtet` : 'Nirgends gemessen'; } },
+    { id: 'sum-machines', label: 'Rechner', type: 'number', value: (r) => totalByKey.get(r.key)?.machines ?? null, show: (r) => `${fmtInt(totalByKey.get(r.key)?.machines)} von ${fmtInt(total?.machines)}`, title: () => 'Auf wie vielen Rechnern die Funktion vorkommt' },
     ...(sides?.machines ?? []).flatMap((m, i): Column<SideRow>[] => [
       { id: `calls-${i}`, label: `Aufrufe ${fmtHost(m.host)}`, type: 'number', value: (r) => r.cells[i]?.calls ?? null, show: (r) => fmtInt(r.cells[i]?.calls) },
       { id: `mean-${i}`, label: `Ø ${fmtHost(m.host)}`, type: 'number', value: (r) => r.cells[i]?.mean_ms ?? null, show: (r) => fmtMs(r.cells[i]?.mean_ms) },
@@ -566,6 +572,18 @@
           <p class="meta" data-testid="side-machines">
             Je Rechner der neueste Export: {sides.machines.map((m) => `${fmtHost(m.host)} (${m.export.name}, ${fmtSource(m.record.source)})`).join(' · ')}
           </p>
+          {#if total}
+            <dl class="sum" data-testid="side-sum" aria-label="{record.namespace} summiert über alle Rechner">
+              <div><dt>Rechner</dt><dd>{fmtInt(total.machines)}</dd></div>
+              <div><dt>Aufrufe</dt><dd>{fmtInt(total.calls)}</dd></div>
+              <div><dt>Fehler</dt><dd>{fmtInt(total.errors)}</dd></div>
+              <div><dt>Funktionen</dt><dd>{fmtInt(total.functions)}</dd></div>
+              <div><dt>Nie aufgerufen</dt><dd>{fmtKnown(total.never_called, fmtInt)}{#if total.never_called !== null && total.never_machines < total.machines} <span class="muted">(von {fmtInt(total.never_machines)} Rechnern)</span>{/if}</dd></div>
+              <div><dt>Start</dt><dd>{fmtKnown(total.startup_ms, fmtMs)}{#if total.startup_ms !== null && total.startup_machines < total.machines} <span class="muted">(von {fmtInt(total.startup_machines)} Rechnern)</span>{/if}</dd></div>
+              <div><dt>Aufrufe je ms Start</dt><dd>{fmtKnown(total.calls_per_ms, fmtRate)}</dd></div>
+            </dl>
+            <p class="meta">Summe: je Rechner zählt nur der neueste Export; das Mittel ist nach gemessenen Aufrufen gewichtet. „unbekannt“ heißt: kein Export nennt es, nie 0.</p>
+          {/if}
           {#key sideColumns.map((c) => c.label).join('|')}
             <SortTable caption="{record.namespace} je Rechner" columns={sideColumns} rows={sides.rows} rowKey={(r) => r.key} initial={{ id: 'calls-0', direction: 'descending' }} />
           {/key}
@@ -682,6 +700,23 @@
     color: var(--warn);
   }
   .skipped,
+  .sum {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin-block: 0.5rem;
+  }
+  .sum div {
+    display: grid;
+  }
+  .sum dt {
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+  .sum dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
   .never {
     margin-block: 0.5rem;
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groupRecords } from './archive';
-import { canonicalHost, compareRecords, inOrder, parseAliases, sideBySide } from './compare';
+import { canonicalHost, compareRecords, inOrder, parseAliases, sideBySide, sumMachines } from './compare';
 import { MARKDOWN_NEW } from './fixtures';
 import { fnRow } from './metrics';
 import { readFile } from './read';
@@ -133,5 +133,89 @@ describe('machines side by side', () => {
     const merged = sideBySide(machines, 'demo.nvim', parseAliases('PC = DESKTOP').aliases);
     expect(merged.machines.map((m) => `${m.host}:${m.export.at}`)).toEqual(['DESKTOP:300', 'SERVER:200']);
     expect(merged.rows).toEqual([{ key: 'f', calls: 5, cells: [expect.objectContaining({ calls: 3 }), expect.objectContaining({ calls: 2 })] }]);
+  });
+});
+
+describe('summed over all machines', () => {
+  const json = (host: string, at: number, functions: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ namespace: 'demo.nvim', exported_at: at, host, ...extra, data: { started_at: 1, functions, info: [] } });
+  const t = (calls: number, total_ms: number) => ({ calls, timing: { n: calls, total_ms } });
+  const sum = (files: [string, string][], aliases = '') => {
+    const machines = groupRecords(files.map(([p, text]) => read(p, text)));
+    return sumMachines(sideBySide(machines, 'demo.nvim', parseAliases(aliases).aliases));
+  };
+
+  it('adds the calls of two machines and weights the mean by the timed calls', () => {
+    const s = sum([
+      ['t/A/x/demo.nvim.json', json('A', 100, { f: t(10, 10) })],
+      ['t/B/x/demo.nvim.json', json('B', 100, { f: t(90, 270), g: { calls: 4 } })],
+    ]);
+    expect(s).toMatchObject({ machines: 2, calls: 104, functions: 2 });
+    const f = s.rows.find((r) => r.key === 'f')!;
+    // 1 ms over 10 calls and 3 ms over 90: (10 + 270) / 100 = 2.8, not (1 + 3) / 2.
+    expect(f).toMatchObject({ calls: 100, timed: 100, machines: 2 });
+    expect(f.mean_ms).toBeCloseTo(2.8);
+  });
+
+  it('counts only the newest export of a machine', () => {
+    const s = sum([
+      ['t/A/old/demo.nvim.json', json('A', 100, { f: { calls: 1000 } })],
+      ['t/A/new/demo.nvim.json', json('A', 200, { f: { calls: 7 } })],
+    ]);
+    expect(s.machines).toBe(1);
+    expect(s.rows[0]).toMatchObject({ calls: 7, machines: 1 });
+  });
+
+  it('counts a machine under two names once', () => {
+    const files: [string, string][] = [
+      ['t/PC/old/demo.nvim.json', json('PC', 100, { f: t(5, 5) })],
+      ['t/STEVESPC/new/demo.nvim.json', json('STEVESPC', 300, { f: t(8, 16) })],
+      ['t/TRI/x/demo.nvim.json', json('TRI', 200, { f: t(2, 2) })],
+    ];
+    expect(sum(files).calls).toBe(15);
+    const merged = sum(files, 'pc = stevespc');
+    expect(merged.machines).toBe(2);
+    expect(merged.calls).toBe(10);
+    expect(merged.rows[0]!.mean_ms).toBeCloseTo(18 / 10);
+  });
+
+  it('keeps unknown values unknown: no startup, never-called or timing becomes 0', () => {
+    const s = sum([
+      ['t/A/x/demo.nvim.json', json('A', 100, { f: { calls: 3 } })],
+      ['t/B/x/demo.nvim.json', json('B', 100, { f: { calls: 4 } })],
+    ]);
+    expect(s).toMatchObject({ startup_ms: null, startup_machines: 0, never_called: null, never_machines: 0, calls_per_ms: null });
+    expect(s.rows[0]).toMatchObject({ calls: 7, timed: null, mean_ms: null, max_ms: null });
+  });
+
+  it('sums startup over the machines that measured it and says how many', () => {
+    const withStartup = (ms: number) => ({ startup: [{ root: 'demo', self_ms: ms }], wrapped: ['f', 'h'] });
+    const s = sum([
+      ['t/A/x/demo.nvim.json', json('A', 100, { f: { calls: 3 } }, withStartup(20))],
+      ['t/B/x/demo.nvim.json', json('B', 100, { f: { calls: 4 } })],
+    ]);
+    expect(s.startup_machines).toBe(1);
+    expect(s.startup_ms).toBe(20);
+    expect(s.never_machines).toBe(1);
+    expect(s.never_called).toBe(1);
+    // B has no startup figure, so calls per ms would mix a partial cost with all calls.
+    expect(s.calls_per_ms).toBeNull();
+  });
+
+  it('shows on how many machines a function exists, and sums a function of one machine alone', () => {
+    const s = sum([
+      ['t/A/x/demo.nvim.json', json('A', 100, { only_a: t(6, 12), both: { calls: 1 } })],
+      ['t/B/x/demo.nvim.json', json('B', 100, { both: t(2, 8) })],
+    ]);
+    expect(s.rows.find((r) => r.key === 'only_a')).toMatchObject({ calls: 6, machines: 1 });
+    // "both" was timed on B only: its mean comes from the 2 timed calls, its calls from both.
+    expect(s.rows.find((r) => r.key === 'both')).toMatchObject({ calls: 3, timed: 2, mean_ms: 4, machines: 2 });
+  });
+
+  it('works for one machine and for none', () => {
+    const one = sum([['t/A/x/demo.nvim.json', json('A', 100, { f: t(4, 8) })]]);
+    expect(one).toMatchObject({ machines: 1, calls: 4 });
+    expect(one.rows[0]!.mean_ms).toBe(2);
+    expect(sumMachines({ machines: [], rows: [] })).toMatchObject({ machines: 0, calls: 0, startup_ms: null, calls_per_ms: null, rows: [] });
   });
 });

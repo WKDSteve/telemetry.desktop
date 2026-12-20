@@ -104,6 +104,11 @@ after wrapping is not in it.
   before A, not since), with the mean of the calls in between where both are JSON. It says when the two are no period
   of one collection: another `started_at`, another commit, counts that went down (a reset), or Markdown on one side.
 - **All machines**: the namespace with the newest export of every machine side by side.
+  Beside the machines it adds them up: per function and for the namespace the sum of the calls, the mean weighted by the
+  timed calls (not the mean of the means) and on how many machines the function exists. Only the newest export of a
+  machine counts, and a machine under two names counts once (see below), so nothing is added twice. Never-called and
+  startup cost are summed over the machines whose export has them and say how many; where none has them they stay
+  „unbekannt“, never 0.
 - **One machine, two names** (an old folder name and the `host` of newer exports): type `old = new` in the field above
   the table of exports. The count of machines, that table and the comparison then treat them as one. The page remembers
   the pairs in the browser's storage (the text of the field, nothing from the files).

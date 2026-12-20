@@ -153,11 +153,15 @@ test('two states of a namespace as a difference, and the namespace on every mach
   // Every machine with its newest export; PC and DESKTOP are one machine once the page is told so.
   const side = () => page.getByRole('table', { name: 'demo.nvim je Rechner' });
   await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe DESKTOP', 'Aufrufe PC', 'Aufrufe SERVER']);
+  await expect(page.getByTestId('side-sum')).toContainText('Rechner3');
+  await expect(side().getByRole('row', { name: /core\.parse/ })).toContainText('3 von 3');
   await page.getByLabel('Gleiche Rechner unter zwei Namen').fill('PC = DESKTOP');
   await page.getByLabel('Gleiche Rechner unter zwei Namen').press('Tab');
   await expect(side().getByRole('columnheader', { name: /^Aufrufe/ })).toHaveText(['Aufrufe DESKTOP', 'Aufrufe SERVER']);
   await expect(page.getByTestId('side-machines')).toContainText('DESKTOP (2026-12-10, JSON-Export)');
   await expect(side().getByRole('row', { name: /core\.parse/ })).toContainText('120');
+  await expect(page.getByTestId('side-sum')).toContainText('Rechner2');
+  await expect(side().getByRole('row', { name: /core\.parse/ })).toContainText('2 von 2');
   await clean(page, seen);
 });
 

@@ -7,6 +7,7 @@
 // what happened in between; with a different `started_at` they are two collections and the delta is no period.
 
 import { canonicalHost, type ExportGroup, type MachineGroup } from './archive';
+import { summarize } from './metrics';
 import type { FnRow, NamespaceRecord } from './types';
 
 export { canonicalHost };
@@ -196,4 +197,98 @@ export function sideBySide(machines: readonly MachineGroup[], namespace: string,
   });
   rows.sort((x, y) => y.calls - x.calls || byKey(x.key, y.key));
   return { machines: columns, rows };
+}
+
+// --- Summed over all machines ---------------------------------------------------------------------------------------
+
+export interface MachineFn {
+  key: string;
+  /** Calls added up over the machines (each counted once, with its newest export). */
+  calls: number;
+  errors: number;
+  /** Timed calls behind the mean, added up over the machines that timed the function; null on none. */
+  timed: number | null;
+  /** Mean over all timed calls of all machines (each machine's mean weighted by its timed calls); null without timing. */
+  mean_ms: number | null;
+  max_ms: number | null;
+  /** On how many of the machines the function is present. */
+  machines: number;
+}
+
+export interface MachineSum {
+  /** Machines counted: aliases are one machine, each with its newest export. */
+  machines: number;
+  calls: number;
+  errors: number;
+  /** Distinct functions over all machines. */
+  functions: number;
+  /** Startup cost added up over the machines that measured it; null when none did, never 0 for unknown. */
+  startup_ms: number | null;
+  /** Machines behind `startup_ms`. */
+  startup_machines: number;
+  /** Wrapped functions never called, added up over the machines whose source says; null when none does. */
+  never_called: number | null;
+  never_machines: number;
+  /** Calls per ms of startup, only where every machine measured the startup; else null. */
+  calls_per_ms: number | null;
+  rows: MachineFn[];
+}
+
+/**
+ * One namespace added up over every machine. Only the newest export of a machine counts (`sideBySide` picked it, and
+ * two names of one machine are one), so nothing is added twice. The mean is weighted by the timed calls, never the
+ * plain mean of the means; a machine that did not time a function adds its calls but no timed calls. Startup cost and
+ * never-called are only known from some exports: they are summed over the machines that have them and say how many,
+ * and stay null (unknown) when no machine has them.
+ */
+export function sumMachines(sides: SideBySide): MachineSum {
+  const rows: MachineFn[] = sides.rows.map((r) => {
+    let calls = 0;
+    let errors = 0;
+    let timed = 0;
+    let total_ms = 0;
+    let max: number | null = null;
+    let present = 0;
+    for (const f of r.cells) {
+      if (!f) continue;
+      present++;
+      calls += f.calls;
+      errors += f.errors;
+      if (f.timed !== null && f.mean_ms !== null) {
+        timed += f.timed;
+        total_ms += f.mean_ms * f.timed;
+      }
+      if (f.max_ms !== null) max = max === null ? f.max_ms : Math.max(max, f.max_ms);
+    }
+    return { key: r.key, calls, errors, timed: timed > 0 ? timed : null, mean_ms: timed > 0 ? total_ms / timed : null, max_ms: max, machines: present };
+  });
+  let startup: number | null = null;
+  let startup_machines = 0;
+  let never: number | null = null;
+  let never_machines = 0;
+  for (const m of sides.machines) {
+    const s = summarize(m.record);
+    if (s.startup_ms !== null) {
+      startup = (startup ?? 0) + s.startup_ms;
+      startup_machines++;
+    }
+    if (s.never_called !== null) {
+      never = (never ?? 0) + s.never_called;
+      never_machines++;
+    }
+  }
+  const calls = rows.reduce((sum, r) => sum + r.calls, 0);
+  const all = sides.machines.length > 0 && startup_machines === sides.machines.length;
+  return {
+    machines: sides.machines.length,
+    calls,
+    errors: rows.reduce((sum, r) => sum + r.errors, 0),
+    functions: rows.length,
+    startup_ms: startup,
+    startup_machines,
+    never_called: never,
+    never_machines,
+    calls_per_ms: all && startup !== null && startup > 0 ? calls / startup : null,
+    rows,
+  };
 }
