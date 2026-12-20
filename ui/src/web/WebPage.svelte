@@ -360,7 +360,7 @@
   const sideColumns = $derived<Column<SideRow>[]>([
     { id: 'key', label: 'Funktion', type: 'text', value: (r) => r.key },
     { id: 'sum-calls', label: 'Σ Aufrufe', type: 'number', value: (r) => totalByKey.get(r.key)?.calls ?? null, show: (r) => fmtInt(totalByKey.get(r.key)?.calls), title: () => 'Aufrufe aller Rechner, je Rechner der neueste Export' },
-    { id: 'sum-mean', label: 'Σ Ø', type: 'number', value: (r) => totalByKey.get(r.key)?.mean_ms ?? null, show: (r) => fmtMs(totalByKey.get(r.key)?.mean_ms), title: (r) => { const t = totalByKey.get(r.key); return t?.timed ? `Mittel über ${fmtInt(t.timed)} gemessene Aufrufe, nach gemessenen Aufrufen gewichtet` : 'Nirgends gemessen'; } },
+    { id: 'sum-mean', label: 'Σ Ø', type: 'number', value: (r) => totalByKey.get(r.key)?.mean_ms ?? null, show: (r) => fmtMs(totalByKey.get(r.key)?.mean_ms), title: (r) => { const t = totalByKey.get(r.key); const left = t?.unweighted ? ` (${count(t.unweighted, 'Rechner', 'Rechner')} ohne Zahl der gemessenen Aufrufe, etwa Markdown, nicht eingerechnet)` : ''; return (t?.timed ? `Mittel über ${fmtInt(t.timed)} gemessene Aufrufe, nach gemessenen Aufrufen gewichtet` : 'Kein Rechner nennt die Zahl der gemessenen Aufrufe') + left; } },
     { id: 'sum-machines', label: 'Rechner', type: 'number', value: (r) => totalByKey.get(r.key)?.machines ?? null, show: (r) => `${fmtInt(totalByKey.get(r.key)?.machines)} von ${fmtInt(total?.machines)}`, title: () => 'Auf wie vielen Rechnern die Funktion vorkommt' },
     ...(sides?.machines ?? []).flatMap((m, i): Column<SideRow>[] => [
       { id: `calls-${i}`, label: `Aufrufe ${fmtHost(m.host)}`, type: 'number', value: (r) => r.cells[i]?.calls ?? null, show: (r) => fmtInt(r.cells[i]?.calls) },

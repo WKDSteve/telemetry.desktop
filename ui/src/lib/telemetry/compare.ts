@@ -211,6 +211,8 @@ export interface MachineFn {
   /** Mean over all timed calls of all machines (each machine's mean weighted by its timed calls); null without timing. */
   mean_ms: number | null;
   max_ms: number | null;
+  /** Machines with a mean but no count of timed calls (Markdown): left out of the mean, as their weight is unknown. */
+  unweighted: number;
   /** On how many of the machines the function is present. */
   machines: number;
 }
@@ -249,6 +251,7 @@ export function sumMachines(sides: SideBySide): MachineSum {
     let total_ms = 0;
     let max: number | null = null;
     let present = 0;
+    let unweighted = 0;
     for (const f of r.cells) {
       if (!f) continue;
       present++;
@@ -257,10 +260,10 @@ export function sumMachines(sides: SideBySide): MachineSum {
       if (f.timed !== null && f.mean_ms !== null) {
         timed += f.timed;
         total_ms += f.mean_ms * f.timed;
-      }
+      } else if (f.mean_ms !== null) unweighted++;
       if (f.max_ms !== null) max = max === null ? f.max_ms : Math.max(max, f.max_ms);
     }
-    return { key: r.key, calls, errors, timed: timed > 0 ? timed : null, mean_ms: timed > 0 ? total_ms / timed : null, max_ms: max, machines: present };
+    return { key: r.key, calls, errors, timed: timed > 0 ? timed : null, mean_ms: timed > 0 ? total_ms / timed : null, max_ms: max, unweighted, machines: present };
   });
   let startup: number | null = null;
   let startup_machines = 0;

@@ -212,6 +212,12 @@ describe('summed over all machines', () => {
     expect(s.rows.find((r) => r.key === 'both')).toMatchObject({ calls: 3, timed: 2, mean_ms: 4, machines: 2 });
   });
 
+  it('leaves a mean without a count of timed calls out of the mean and counts it', () => {
+    const md = { ...fnRow('f', { calls: 50 }), mean_ms: 9 };
+    const s = sumMachines({ machines: [], rows: [{ key: 'f', calls: 60, cells: [md, fnRow('f', t(10, 20))] }] });
+    expect(s.rows[0]).toMatchObject({ calls: 60, timed: 10, mean_ms: 2, unweighted: 1, machines: 2 });
+  });
+
   it('works for one machine and for none', () => {
     const one = sum([['t/A/x/demo.nvim.json', json('A', 100, { f: t(4, 8) })]]);
     expect(one).toMatchObject({ machines: 1, calls: 4 });
