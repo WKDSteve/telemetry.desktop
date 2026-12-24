@@ -3,9 +3,9 @@
 -- in a worktree of its own, never in the checkout other sessions work in. A worktree has no node_modules; pnpm links
 -- them from its store, so the install step is a matter of seconds.
 --
--- `quick` is the cheap part (install, svelte-check, vitest), `full` adds the single-file build and the browser tests
--- on file:// (Playwright with the Chrome of the machine), as the job `web` runs them, and the hub as the job `rust`
--- runs it: the page of the hub, clippy, the Rust tests and the browser tests of the page it serves.
+-- `quick` is the cheap part (install, svelte-check, the two lints, vitest), `full` adds the single-file build and the
+-- browser tests on file:// (Playwright with the Chrome of the machine), as the job `web` runs them, and the hub as the
+-- job `rust` runs it: the page of the hub, clippy, the Rust tests and the browser tests of the page it serves.
 --
 -- `workflow.land`: the repository is public, so it lands through the hosted CI (`testing ci land`): the commit goes to
 -- a check branch ci/<repo>-<sha>, ci.yml runs there on Linux and Windows, and main moves only once that run is green.
@@ -27,13 +27,14 @@ return {
     },
     default = "full",
     profiles = {
-      quick = { "install", "check", "lint_css", "unit" },
+      quick = { "install", "check", "lint_css", "lint_legacy", "unit" },
       full = { "quick", "build", "e2e", "hub_page", "clippy", "cargo_test", "hub_e2e" },
     },
     steps = {
       install = { run = ui("install", "--frozen-lockfile", "--prefer-offline"), timeout = "10m" },
       check = { run = ui("check") },
       lint_css = { run = ui("lint:css") },
+      lint_legacy = { run = ui("lint:legacy") },
       unit = { run = ui("test") },
       build = { run = ui("web:build") },
       e2e = { run = ui("web:e2e"), timeout = "15m" },

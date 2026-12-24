@@ -11,7 +11,8 @@
     "web:e2e": "playwright test -c playwright.web.config.ts",
     "hub:e2e": "playwright test -c playwright.hub.config.ts",
     "archive:e2e": "playwright test -c playwright.archive.config.ts",
-    "lint:css": "biome lint && node --test lint/baseline.check.mjs"
+    "lint:css": "biome lint && node --test lint/baseline.check.mjs",
+    "lint:legacy": "node lint/legacy-gate.mjs && node --test lint/legacy-gate.check.mjs"
   },
   "browserslist": [
     "baseline widely available"

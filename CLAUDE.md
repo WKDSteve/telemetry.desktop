@@ -58,7 +58,8 @@ cd ui && pnpm hub:e2e
 - Before writing or changing HTML, CSS or client-side JS, use the `modern-web-guidance` skill (`search` → `retrieve` →
   verify). Not for build config or tests.
 - For open-ended modernisation: `cd ui && DISABLE_TELEMETRY=1 pnpm exec modern-web-guidance legacy-scan src --json`,
-  check each finding against `keepWhen`/`dropWhen`.
+  check each finding against `keepWhen`/`dropWhen`. The CI fails on a new finding (`pnpm lint:legacy`); one that is
+  right as it is goes into `ui/lint/legacy-scan.baseline.json` with its reason.
 - Rules: the maintainer's ruleset for the web platform (private, so not named or cited here by id).
 - `.claude/settings.json` turns the tool's telemetry off and allows only `npx -y modern-web-guidance@latest *`.
 

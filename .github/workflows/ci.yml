@@ -105,6 +105,8 @@ jobs:
       - run: pnpm check
       - name: The CSS stays within the browser target of .mwgrc (Biome useBaseline)
         run: pnpm lint:css
+      - name: No new legacy web pattern (modern-web-guidance, ui/lint/legacy-scan.baseline.json)
+        run: pnpm lint:legacy
       - run: pnpm test
       - name: The single file
         run: pnpm web:build
@@ -112,13 +114,6 @@ jobs:
           WEB_BUILD: ${{ github.sha }}
       - name: The page on file:// (no request, no violation of its policy)
         run: pnpm web:e2e
-      # Informative: on 2026-12-15 the scanner reported nothing for a file full of legacy patterns either, so a clean
-      # result proves nothing yet (task ALL/telemetrie-app-repos-anlegen-ci-und-rolling-build-der in the maintainer's
-      # task vault).
-      - name: Modern Web Guidance legacy scan (informative)
-        if: ${{ matrix.os == 'ubuntu-24.04' }}
-        continue-on-error: true
-        run: pnpm exec modern-web-guidance legacy-scan src --json
 
   rust:
     needs: plan
