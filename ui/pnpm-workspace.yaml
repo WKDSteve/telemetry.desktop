@@ -9,13 +9,3 @@ onlyBuiltDependencies: []
 # versions had. It is a build-time tool, never in the shipped bundle.
 trustPolicyExclude:
   - chokidar@4.0.3
-# One audit advisory left out (2026-12-15, as testing-desktop, tasks-desktop and appkit did):
-# GHSA-fc5q-39xc-vjpf, picomatch ReDoS through repeated extglobs, every version
-# <=4.0.7, no fixed version published. picomatch is reached only through
-# devDependencies (svelte-check, vite, vitest, vite-plugin-svelte): build and test
-# tools that read our own globs, never in the shipped page
-# (`pnpm why picomatch --prod` is empty). Remove once picomatch is fixed, as
-# testing-desktop does.
-auditConfig:
-  ignoreGhsas:
-    - GHSA-fc5q-39xc-vjpf
