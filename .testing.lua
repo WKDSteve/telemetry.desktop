@@ -23,7 +23,7 @@ return {
   ci = {
     workflow = {
       name = "telemetry.desktop",
-      land = true,
+      land = { mac_later = true },
     },
     default = "full",
     profiles = {
