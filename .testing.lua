@@ -27,8 +27,8 @@ return {
     },
     default = "full",
     profiles = {
-      quick = { "install", "check", "lint_css", "lint_legacy", "unit" },
-      full = { "quick", "build", "e2e", "hub_page", "clippy", "cargo_test", "hub_e2e" },
+      quick = { "install", "check", "lint_css", "lint_legacy", "unit", "lint_ps1_changed" },
+      full = { "quick", "lint_ps1", "build", "e2e", "hub_page", "clippy", "cargo_test", "hub_e2e" },
     },
     steps = {
       install = { run = ui("install", "--frozen-lockfile", "--prefer-offline"), timeout = "10m" },
@@ -36,6 +36,20 @@ return {
       lint_css = { run = ui("lint:css") },
       lint_legacy = { run = ui("lint:legacy") },
       unit = { run = ui("test") },
+      -- PSScriptAnalyzer as in the CI (one script, one version). It takes seconds, so quick runs it only when a .ps1 was
+      -- changed. Without the module it skips itself; nothing is installed here.
+      lint_ps1_changed = {
+        run = { "scripts/lint-ps1.ps1", "-Changed" },
+        when = { os = { "windows" } },
+        skip_exit = 3,
+        timeout = "3m",
+      },
+      lint_ps1 = {
+        run = { "scripts/lint-ps1.ps1" },
+        when = { os = { "windows" } },
+        skip_exit = 3,
+        timeout = "3m",
+      },
       build = { run = ui("web:build") },
       e2e = { run = ui("web:e2e"), timeout = "15m" },
       hub_page = { run = ui("build") },
