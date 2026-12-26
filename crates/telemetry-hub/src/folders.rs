@@ -18,7 +18,7 @@ use crate::store::Store;
 pub struct Folder {
     pub id: String,
     pub name: String,
-    /// The name of the folder around it; several archives are all called `_Telemetry`.
+    /// The name of the folder around it; several archives are all called `archiv`.
     pub parent: Option<String>,
     /// Is it a folder right now?
     pub there: bool,

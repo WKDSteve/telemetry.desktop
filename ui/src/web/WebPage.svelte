@@ -429,7 +429,7 @@
     {:else if hubState.state === 'no_archive'}
       <p class="hint" data-testid="hub-state">
         Kein Archiv eingestellt. Im Terminal <code>telemetry-desktop archive &lt;Ordner&gt;</code> nennt den Ordner der
-        Telemetrie-Exporte (etwa <code>_Telemetry</code> des tasks-vault), danach <code>telemetry-desktop restart</code>.
+        Telemetrie-Exporte (etwa den telemetry-vault), danach <code>telemetry-desktop restart</code>.
       </p>
     {:else if hubState.state === 'missing'}
       <p class="warn" data-testid="hub-state">
@@ -439,7 +439,7 @@
     {/if}
   {:else if !loaded}
     <p class="hint">
-      Wähle einen Ordner mit Telemetrie-Dateien, etwa <code>_Telemetry</code> des tasks-vault, einen Export von
+      Wähle einen Ordner mit Telemetrie-Dateien, etwa den telemetry-vault, einen Export von
       <code>:RATelemetry export-all</code> oder den Store <code>runtime-analysis.nvim/telemetry</code>. Gelesen wird nur
       auf diesem Rechner; die Seite sendet nichts.
     </p>

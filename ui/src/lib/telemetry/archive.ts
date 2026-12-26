@@ -1,10 +1,10 @@
 // Groups the namespace records of a folder into exports, and the exports by machine.
 //
-// An export is the folder a file lies in (`_Telemetry/PC/16112026/` holds one export of PC). A backup folder
+// An export is the folder a file lies in (`archiv/PC/16112026/` holds one export of PC). A backup folder
 // (`Backups/`) is an export of its own, beside the one it lies in; a `raw/` folder below a JSON export is the store
 // copied 1:1 next to it and belongs to that export. The machine is the export's `host` when its files name one (the JSON
-// export), else the folder above the export (`_Telemetry/<machine>/<export>/`), as the archive of the tasks-vault is
-// laid out; with nothing above it, it is unknown. A folder name that differs from `host` only in case (`OHANA`, `ohana`)
+// export), else the folder above the export (`<machine>/<export>/`), as the telemetry vault is laid out
+// (`<machine>/current/`, `<machine>/<day>/`, `archiv/<machine>/<day>/`); with nothing above it, it is unknown. A folder name that differs from `host` only in case (`OHANA`, `ohana`)
 // is used as written there. The moment of an export is the latest time its files were written;
 // Markdown carries none, so the folder's name is read as a date (`YYYY-MM-DD`, or the eight digits of the older
 // folders, DDMMYYYY on PC and MMDDYYYY on the Workstation, told apart where the digits allow it).
@@ -29,7 +29,7 @@ export function canonicalHost(host: string, aliases: ReadonlyMap<string, string>
 export interface ExportGroup {
   /** The folder of the export, `/` separated, the chosen folder's own name first. */
   dir: string;
-  /** Its last segment, as shown. */
+  /** Its last segment, as shown; `current` is shown as `aktueller Stand`. */
   name: string;
   host: string;
   /** Where `host` came from: the files (`file`), the folder above (`path`), a pair the person named (`alias`) or nowhere
@@ -58,11 +58,17 @@ function lastSegment(dir: string): string {
   return at < 0 ? dir : dir.slice(at + 1);
 }
 
-/** The machine a folder layout names: the segment above the export, skipping a `Backups` folder. */
+/** The folder of the telemetry vault that is overwritten in place: neither a machine nor a day. */
+const CURRENT = 'current';
+
+/** The machine a folder layout names: the segment above the export, skipping `Backups`, a `raw` or `raw-*` store copy and `current`. */
 export function hostFromPath(dir: string): string | null {
   const parts = dir.split('/').filter((p) => p !== '');
   if (parts.length > 0 && parts[parts.length - 1]!.toLowerCase() === 'backups') parts.pop();
-  return parts.length >= 2 ? parts[parts.length - 2]! : null;
+  if (/^raw(-|$)/i.test(parts.at(-1) ?? '')) parts.pop();
+  parts.pop();
+  while (parts.at(-1)?.toLowerCase() === CURRENT) parts.pop();
+  return parts.at(-1) ?? null;
 }
 
 function localDay(y: number, m: number, d: number): number | null {
@@ -166,7 +172,7 @@ export function groupRecords(records: readonly NamespaceRecord[], aliases: Reado
 
     exports.push({
       dir,
-      name: lastSegment(dir) || dir,
+      name: lastSegment(dir).toLowerCase() === CURRENT ? 'aktueller Stand' : lastSegment(dir) || dir,
       host,
       host_from: hostFrom,
       at,

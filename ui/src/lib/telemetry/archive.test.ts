@@ -116,3 +116,40 @@ it('joins machines whatever the letter case of the pair, under the spelling of t
   const merged = groupRecords(both, new Map([['TRI-1', 'workstation']]));
   expect(merged.map((m) => [m.host, m.exports.map((e) => e.host)])).toEqual([['Workstation', ['Workstation', 'Workstation']]]);
 });
+
+describe('the layout of the telemetry vault', () => {
+  const seen = (files: Record<string, string>) =>
+    groupRecords(records(files)).map((m) => [m.host, m.exports.map((e) => e.name)]);
+
+  it('reads the machine above current/ and above a day folder', () => {
+    expect(
+      seen({
+        'telemetry-vault/OHANA/current/demo.nvim.json': exportJson('demo.nvim', 'OHANA'),
+        'telemetry-vault/OHANA/2026-12-26/demo.nvim.json': exportJson('demo.nvim', 'OHANA'),
+      }),
+    ).toEqual([['OHANA', ['2026-12-26', 'aktueller Stand']]]);
+  });
+
+  it('reads the machine of the old stock below archiv/, the whole vault or archiv/ chosen', () => {
+    for (const root of ['telemetry-vault/archiv', 'archiv']) {
+      expect(seen({ [`${root}/PC/16112026/demo.nvim.md`]: MARKDOWN_OLD })).toEqual([['PC', ['16112026']]]);
+    }
+  });
+
+  it('never takes a day for the machine of a store copy without an export above it', () => {
+    expect(
+      seen({
+        'archiv/STEVESPC/2026-12-26/raw/demo.nvim.json': storeJson(),
+        'archiv/STEVESPC/2026-12-26/raw-appdata/demo.nvim.json': storeJson(),
+      }),
+    ).toEqual([['STEVESPC', ['raw', 'raw-appdata']]]);
+  });
+
+  it('never takes current for a machine or a day', () => {
+    // no host in the files, so the folders alone decide
+    expect(seen({ 'OHANA/current/demo.nvim.json': storeJson() })).toEqual([['OHANA', ['aktueller Stand']]]);
+    expect(seen({ 'current/demo.nvim.json': storeJson() })).toEqual([[UNKNOWN_HOST, ['aktueller Stand']]]);
+    expect(seen({ 'OHANA/current/raw/demo.nvim.json': storeJson() })).toEqual([['OHANA', ['raw']]]);
+    expect(seen({ 'current/raw/demo.nvim.json': storeJson() })).toEqual([[UNKNOWN_HOST, ['raw']]]);
+  });
+});

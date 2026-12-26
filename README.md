@@ -128,7 +128,7 @@ pnpm install --frozen-lockfile
 pnpm check && pnpm test
 pnpm web:build          # writes ui/dist-web/telemetry.html and SHA256SUMS
 pnpm web:e2e            # opens the file in the system's Chrome: no request, no policy violation
-pnpm archive:e2e        # optional, local: the file against your own archive ($TELEMETRY_ARCHIVE_DIR)
+pnpm archive:e2e        # optional, local: the file against your own archive ($TELEMETRY_ARCHIVE_DIR, else $TELEMETRY_VAULT/archiv)
 pnpm build              # the page of the hub, ui/dist (the program embeds it)
 cd ..
 cargo clippy --workspace --all-targets --locked -- -D warnings

@@ -1,6 +1,6 @@
 //! The settings of this app in `config.json`, beside the keys of the kit (port, keep_running).
 //!
-//! `archive` is the folder of the telemetry exports the hub reads (`_Telemetry`, with a folder per machine). A path is a
+//! `archive` is the folder of the telemetry exports the hub reads (with a folder per machine). A path is a
 //! statement of the person about this machine, never of the page: only the command `telemetry-desktop archive <folder>`
 //! in a terminal names one. `recent` keeps the folders named that way, the newest first; the page may switch back to one
 //! of them by its id, and take one out of the list. `TELEMETRY_DESKTOP_ARCHIVE` overrides `archive` at every start.

@@ -1,5 +1,5 @@
 // The acceptance sheet against a real telemetry archive: the single-file page, opened from disk, reads the folder of
-// `$TELEMETRY_ARCHIVE_DIR` (default `$REPOS_DIR/tasks-vault/_Telemetry`) and the plugin's store through the fake folder
+// `$TELEMETRY_ARCHIVE_DIR` (default `$TELEMETRY_VAULT/archiv`) and the plugin's store through the fake folder
 // picker. What it must show is read from the archive's own reference and files, never written down here: the archive is
 // private and this repository is not. Local only (`pnpm web:build && pnpm archive:e2e`); without an archive it ends
 // n/a. `$TELEMETRY_ARCHIVE_REFERENCE` and `$TELEMETRY_STORE_DIR` override where the reference and the store lie.
@@ -16,8 +16,11 @@ const FILE = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist-web', 
 
 const env = (name: string): string | undefined => process.env[name] || undefined;
 
-const ARCHIVE = env('TELEMETRY_ARCHIVE_DIR') ?? (env('REPOS_DIR') ? join(env('REPOS_DIR')!, 'tasks-vault', '_Telemetry') : undefined);
-const REFERENCE = env('TELEMETRY_ARCHIVE_REFERENCE') ?? (ARCHIVE ? join(dirname(ARCHIVE), 'ALL', 'ROADMAP', 'nachschlagewerke', 'telemetrie-archiv.md') : undefined);
+const ARCHIVE = env('TELEMETRY_ARCHIVE_DIR') ?? (env('TELEMETRY_VAULT') ? join(env('TELEMETRY_VAULT')!, 'archiv') : undefined);
+// The reference stays in the tasks-vault: it is notes about the archive, not part of it.
+const REFERENCE =
+  env('TELEMETRY_ARCHIVE_REFERENCE') ??
+  (env('REPOS_DIR') ? join(env('REPOS_DIR')!, 'tasks-vault', 'ALL', 'ROADMAP', 'nachschlagewerke', 'telemetrie-archiv.md') : undefined);
 
 /** `stdpath('state')/runtime-analysis.nvim/telemetry` of this machine. */
 function storeDir(): string {
@@ -101,7 +104,7 @@ function skipWithout(path: string | undefined, what: string): void {
 
 test.describe('the real archive', () => {
   test.beforeEach(() => {
-    skipWithout(ARCHIVE, 'telemetry archive ($TELEMETRY_ARCHIVE_DIR)');
+    skipWithout(ARCHIVE, 'telemetry archive ($TELEMETRY_ARCHIVE_DIR, else $TELEMETRY_VAULT/archiv)');
     skipWithout(REFERENCE, 'archive reference ($TELEMETRY_ARCHIVE_REFERENCE)');
   });
 
