@@ -9,7 +9,8 @@ A sibling of [testing-desktop](https://github.com/WKDSteve/testing-desktop) and
 [tasks-desktop](https://github.com/WKDSteve/tasks-desktop), built on the same parts
 ([appkit](https://github.com/WKDSteve/appkit)).
 
-**Status: pre-alpha. No release yet.** There are two variants of the same page:
+**Status: pre-alpha. No versioned release yet**, only the rolling pre-release `latest` (see below). There are two
+variants of the same page:
 
 - **the web variant**: one HTML file you open from disk. It reads a folder you pick and sends nothing anywhere.
 - **the hub** (Windows): a small local server, `telemetry-desktop`, that serves the page, reads the archive folder named
