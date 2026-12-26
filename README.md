@@ -2,6 +2,12 @@
 
 # telemetry.desktop
 
+It shows the data that [runtime-analysis.nvim](https://github.com/WKDSteve/runtime-analysis.nvim) (`:RATelemetry`) records. Two steps to the first view:
+
+1. In Neovim, name the plugins to measure ([setup](https://github.com/WKDSteve/runtime-analysis.nvim/blob/main/lua/runtime-analysis/telemetry/README.md#telemetrylazy--the-lazynvim-adapter)),
+   work as usual, then run `:RATelemetry export-all <folder>`.
+2. Get the page (below) and pick `<folder>` in it.
+
 A local viewer for the runtime telemetry that [runtime-analysis.nvim](https://github.com/WKDSteve/runtime-analysis.nvim)
 collects in Neovim: which plugin functions run how often and how long, on which machine, measured on which code. It
 puts several machines and several exports side by side, which the per-namespace Markdown reports of the plugin cannot.
