@@ -4,7 +4,7 @@
 //! looked at. The hub does not parse a file: the page does, with the reader it has for a folder it picked, so the two
 //! variants show the same thing.
 //!
-//! Paths leave the hub only below the folder, starting with its own name (`_Telemetry/PC/2026-12-10/x.json`): the page
+//! Paths leave the hub only below the folder, starting with its own name (`archiv/PC/2026-12-10/x.json`): the page
 //! never learns where on the machine the folder is. A link is not followed (it could lead out of the folder), and a
 //! name that is not text is skipped and named.
 
