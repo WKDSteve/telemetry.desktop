@@ -16,7 +16,7 @@ Namen mit Punkt wie die `.nvim`-Plugins; wo ein Werkzeug keinen Punkt erlaubt (d
 - `ui/web/pack.mjs`: packt den Vite-Build in `telemetry.html` und prüft die Hülle (`verifyShell`).
 - `ui/src/hub/feed.ts`, `ui/src/main.hub.ts`, `ui/index.html`: dieselbe Seite für den Hub (`pnpm build` → `ui/dist`,
   vom Programm eingebettet); Anmeldung über den Pairing-Code des Links, Daten nur vom Hub, gelesen mit demselben Leser.
-- `crates/telemetry-hub`: der native Hub (appkit-hub v0.109.0, ohne Engine und ohne Vault). Liest den Archiv-Ordner aus
+- `crates/telemetry-hub`: der native Hub (appkit-hub v0.124.0, ohne Engine und ohne Vault). Liest den Archiv-Ordner aus
   den Einstellungen (`archive.rs`, Grenzen dort), beobachtet ihn (`watch.rs`), Routen (`routes.rs`):
   lesend `snapshot`, `events`, `rescan`, `about`, `recent`; `open` und `forget` ändern nur die eigenen Einstellungen
   (`folders.rs`). Keine Route nimmt einen Pfad, die Seite nennt einen Ordner nur per ID aus `recent`. Die Sicherheitsmatrix von `appkit-testkit` läuft in `tests/security.rs`.

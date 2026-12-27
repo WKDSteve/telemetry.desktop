@@ -12,6 +12,7 @@ const EXTRA_FILES: [&str; 0] = [];
 
 /// What the background commands know about this app.
 pub const APP: Background<'static> = Background {
+    version: env!("CARGO_PKG_VERSION"),
     login: crate::LOGIN,
     extra_files: &EXTRA_FILES,
     uninstall_script: "scripts/uninstall.ps1 or scripts/uninstall.sh",

@@ -12,9 +12,9 @@ repository = "https://github.com/WKDSteve/telemetry.desktop"
 # The kit the hub is built on, pinned by its tag; the page takes appkit-ui and appkit-web from the same tag
 # (ui/package.json).
 [workspace.dependencies]
-appkit-core = { git = "https://github.com/WKDSteve/appkit", tag = "v0.109.0" }
-appkit-hub = { git = "https://github.com/WKDSteve/appkit", tag = "v0.109.0" }
-appkit-testkit = { git = "https://github.com/WKDSteve/appkit", tag = "v0.109.0" }
+appkit-core = { git = "https://github.com/WKDSteve/appkit", tag = "v0.124.0" }
+appkit-hub = { git = "https://github.com/WKDSteve/appkit", tag = "v0.124.0" }
+appkit-testkit = { git = "https://github.com/WKDSteve/appkit", tag = "v0.124.0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

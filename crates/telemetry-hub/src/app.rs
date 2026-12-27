@@ -127,6 +127,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         appkit_hub::config::load_file(&dir).map_err(|e| e.to_string())?;
     let want = wanted_port(&opts, &file, &env)?;
 
+    // One start at a time: two at once, with the wanted port held by another program, would bring up two hubs.
+    let starting = appkit_hub::instance::start_lock(&dir).await?;
     if let Some(other) = appkit_hub::instance::running_hub(&dir, &IDENTITY).await {
         return Err(format!(
             "a hub is already running (port {}, process {})",
@@ -210,6 +212,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         running.shutdown().await;
         return Err(e.to_string());
     }
+    // hub.json is written: the next start finds this hub.
+    drop(starting);
 
     println!(
         "{} hub {} on http://127.0.0.1:{port}/",
